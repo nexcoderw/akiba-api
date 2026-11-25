@@ -112,7 +112,7 @@ describe('PlatformLoginService', () => {
 		expect(consume).toHaveBeenCalledTimes(1);
 		expect(runTransaction).toHaveBeenCalledWith(expect.any(Function), {
 			isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-			maxWait: 5000,
+			maxWait: 10_000,
 			timeout: 10_000,
 		});
 	});
