@@ -1,6 +1,18 @@
 import { sanitizedLog } from '../../src/common/logging/sanitized-logger.js';
 
 describe('production log projection', () => {
+	it('allows only recognized platform login failure phases', () => {
+		const event = 'platform_login_failed';
+		const requestId = 'req_724fbc40-515c-4a30-a4bb-8a6458a24396';
+		expect(sanitizedLog({ event, requestId, phase: 'identity_read' }, 'error')).toMatchObject({
+			event,
+			requestId,
+			phase: 'identity_read',
+		});
+		const unrecognized = sanitizedLog({ event, phase: 'private-password' }, 'error');
+		expect(unrecognized).not.toHaveProperty('phase');
+	});
+
 	it('discards arbitrary error messages, stacks, payloads and unrecognized structured records', () => {
 		for (const input of [
 			new Error('private-password'),
