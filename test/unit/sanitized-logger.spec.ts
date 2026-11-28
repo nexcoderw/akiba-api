@@ -40,6 +40,7 @@ describe('production log projection', () => {
 					databaseCode: 'P2028',
 					sqlState: '08006',
 					transactionFailure: 'start_timeout',
+					databaseFailureKind: 'connection',
 					message: 'private-password',
 				},
 				password: 'private-password',
@@ -55,6 +56,7 @@ describe('production log projection', () => {
 				databaseCode: 'P2028',
 				sqlState: '08006',
 				transactionFailure: 'start_timeout',
+				databaseFailureKind: 'connection',
 			},
 		});
 		expect(JSON.stringify(result)).not.toMatch(/private-password|private-cookie/u);
