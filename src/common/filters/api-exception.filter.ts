@@ -17,6 +17,7 @@ import {
 import { ApiProblemException } from '../errors/api-problem.exception.js';
 import {
 	databaseErrorCode,
+	databaseFailureKind,
 	databaseSqlState,
 	databaseTransactionFailure,
 } from '../errors/database-error-code.js';
@@ -108,6 +109,7 @@ export class ApiExceptionFilter implements ExceptionFilter {
 						databaseCode: databaseErrorCode(cause),
 						sqlState: databaseSqlState(cause),
 						transactionFailure: databaseTransactionFailure(cause),
+						databaseFailureKind: databaseFailureKind(cause),
 					},
 				}),
 			);
