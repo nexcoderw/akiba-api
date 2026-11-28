@@ -1,5 +1,6 @@
 import {
 	databaseErrorCode,
+	databaseFailureKind,
 	databaseSqlState,
 	databaseTransactionFailure,
 } from '../../src/common/errors/database-error-code.js';
@@ -42,6 +43,34 @@ describe('safe database diagnostics', () => {
 		expect(
 			databaseErrorCode({ code: 'P2028', message: 'private SQL', meta: { secret: 'private' } }),
 		).toBe('P2028');
+	});
+	it('reads the installed Prisma initialization error shape', () => {
+		const error = {
+			name: 'PrismaClientInitializationError',
+			errorCode: 'P1001',
+			message: 'private connection details',
+		};
+		expect(databaseErrorCode(error)).toBe('P1001');
+		expect(databaseFailureKind(error)).toBe('client_initialization');
+		expect(databaseErrorCode({ ...error, errorCode: 'private' })).toBeUndefined();
+	});
+	it.each([
+		[{ name: 'PrismaClientValidationError' }, 'query_validation'],
+		[{ name: 'PrismaClientUnknownRequestError' }, 'unknown_request'],
+		[{ name: 'DriverAdapterError' }, 'driver_adapter'],
+		[{ code: 'EAI_AGAIN' }, 'dns'],
+		[{ code: 'ECONNRESET' }, 'connection'],
+		[new Error('Connection terminated unexpectedly'), 'connection'],
+		[{ code: 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' }, 'tls'],
+		[{ name: 'private', code: 'private' }, undefined],
+	])('classifies only recognized database failure shapes: %p', (error, kind) => {
+		expect(databaseFailureKind(error)).toBe(kind);
+	});
+	it('reads SQLSTATE from direct PostgreSQL and driver adapter errors', () => {
+		expect(databaseSqlState({ code: '42P01', severity: 'ERROR' })).toBe('42P01');
+		expect(
+			databaseSqlState({ name: 'DriverAdapterError', cause: { originalCode: '42501' } }),
+		).toBe('42501');
 	});
 	it.each([null, undefined, 'P2028', { code: 'private-secret' }, { code: 2028 }, {}])(
 		'rejects unsafe diagnostic values: %p',
