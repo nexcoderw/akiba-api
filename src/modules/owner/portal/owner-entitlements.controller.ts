@@ -27,7 +27,9 @@ export class OwnerEntitlementsController {
 	@Get('entitlements')
 	@Header('Cache-Control', 'no-store')
 	@RequireOrganizationPermission(ORGANIZATION_PERMISSION.dashboardRead)
-	@ApiOperation({ summary: 'Read the effective subscription features for the signed-in organization' })
+	@ApiOperation({
+		summary: 'Read the effective subscription features for the signed-in organization',
+	})
 	@ApiOkResponse({ type: SubscriptionEntitlementsDto })
 	read(@Req() request: OwnerRequest): Promise<SubscriptionEntitlementsDto> {
 		return this.entitlements.read(this.access.fromRequest(request));
