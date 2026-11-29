@@ -139,6 +139,7 @@ describe('organization HTTP security (real guards, fake persistence)', () => {
 		if (route.permission === ORGANIZATION_PERMISSION.update) result.name = 'Remera Trading';
 		if (route.permission === ORGANIZATION_PERMISSION.activate) {
 			result.status = OrganizationStatus.ACTIVE;
+			result.activatedAt = result.updatedAt;
 		}
 		if (route.permission === ORGANIZATION_PERMISSION.suspend) {
 			result.status = OrganizationStatus.SUSPENDED;
@@ -196,18 +197,18 @@ describe('organization HTTP security (real guards, fake persistence)', () => {
 				},
 			});
 			prepareMutation(route);
-			if (route.permission === ORGANIZATION_PERMISSION.activate) {
-				const response = await call(route).expect(503);
-				expect(response.body).toMatchObject({ code: 'SERVICE_UNAVAILABLE' });
-				expect(database.updateMany).not.toHaveBeenCalled();
-				expect(database.auditCreate).not.toHaveBeenCalled();
-				return;
-			}
+			if (route.permission === ORGANIZATION_PERMISSION.activate)
+				database.findAcceptedOwner.mockResolvedValueOnce({ id: 'test-acceptance' });
 			await call(route).expect(route.path === ROOT ? 201 : 200);
 			expect(database.auditCreate).toHaveBeenCalledTimes(1);
 			expect(database.auditCreate.mock.calls[0]?.[0]).toMatchObject({
 				data: { actorPlatformStaffId: session.platformStaff.id, organizationId: ORGANIZATION_ID },
 			});
+			if (route.permission === ORGANIZATION_PERMISSION.activate) {
+				expect(database.auditCreate.mock.calls[0]?.[0]).toMatchObject({
+					data: { action: 'ACTIVATE', previousStatus: 'PENDING', resultingStatus: 'ACTIVE' },
+				});
+			}
 			if (route.permission === ORGANIZATION_PERMISSION.archive) {
 				expect(database.auditCreate.mock.calls[0]?.[0]).toMatchObject({
 					data: {
@@ -220,6 +221,16 @@ describe('organization HTTP security (real guards, fake persistence)', () => {
 					},
 				});
 			}
+		},
+	);
+	it.each(ROUTES.filter((route) => route.permission === ORGANIZATION_PERMISSION.activate))(
+		'requires verified owner onboarding before $path',
+		async (route) => {
+			prepareMutation(route);
+			const response = await call(route).expect(409);
+			expect(response.body).toMatchObject({ code: 'ORGANIZATION_OWNER_ONBOARDING_REQUIRED' });
+			expect(database.updateMany).not.toHaveBeenCalled();
+			expect(database.auditCreate).not.toHaveBeenCalled();
 		},
 	);
 
@@ -308,12 +319,8 @@ describe('organization HTTP security (real guards, fake persistence)', () => {
 			expect(database.create).not.toHaveBeenCalled();
 			expect(database.updateMany).not.toHaveBeenCalled();
 			prepareMutation(route);
-			if (route.permission === ORGANIZATION_PERMISSION.activate) {
-				await call(route).expect(503);
-				expect(database.auditCreate).not.toHaveBeenCalled();
-				expect(database.updateMany).not.toHaveBeenCalled();
-				return;
-			}
+			if (route.permission === ORGANIZATION_PERMISSION.activate)
+				database.findAcceptedOwner.mockResolvedValueOnce({ id: 'test-acceptance' });
 			database.auditCreate.mockRejectedValueOnce(new Error('private audit failure'));
 			const errorLog = jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
 			const accessLog = jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
