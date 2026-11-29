@@ -1,5 +1,13 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import { OrganizationStatus, Prisma, PrismaService } from '@nexcoderw/akiba-db';
+import {
+	OrganizationMembershipStatus,
+	OrganizationOwnerEnrollmentStatus,
+	OrganizationOwnerInvitationStatus,
+	OrganizationStatus,
+	Prisma,
+	PrismaService,
+	UserStatus,
+} from '@nexcoderw/akiba-db';
 
 import type { CreateOrganizationDto } from './dto/create-organization.dto.js';
 import type { UpdateOrganizationDto } from './dto/update-organization.dto.js';
@@ -130,10 +138,11 @@ export class PlatformOrganizationMutationsService {
 						'action' in command
 							? lifecycleStatus(previous.status, command.action)
 							: previous.status;
-					// No approved readiness contract currently proves owner MFA and onboarding completion.
-					// A platform permission authorizes the request, not the missing activation evidence.
-					if ('action' in command && command.action === 'activation')
-						throw new ApiProblemException('SERVICE_UNAVAILABLE');
+					if ('action' in command && command.action === 'activation') {
+						if (previous.status === OrganizationStatus.SUSPENDED)
+							throw new ApiProblemException('SERVICE_UNAVAILABLE');
+						await this.requireVerifiedOwner(transaction, id);
+					}
 					const data =
 						'name' in command
 							? { name: command.name, updatedAt }
@@ -176,5 +185,38 @@ export class PlatformOrganizationMutationsService {
 		} catch (error: unknown) {
 			throw organizationFailure(error);
 		}
+	}
+
+	private async requireVerifiedOwner(
+		transaction: Prisma.TransactionClient,
+		organizationId: string,
+	): Promise<void> {
+		// The audit's composite relations bind all of this evidence to one organization and owner.
+		const acceptance = await transaction.organizationOwnerAcceptanceAuditEvent.findFirst({
+			where: {
+				organizationId,
+				ownerInvitation: { status: OrganizationOwnerInvitationStatus.ACCEPTED },
+				enrollmentChallenge: {
+					status: OrganizationOwnerEnrollmentStatus.CONSUMED,
+					stepUpVerifiedAt: { not: null },
+				ownerEmailOtpChallenges: {
+						some: { purpose: 'enrollment', sentAt: { not: null }, consumedAt: { not: null } },
+					},
+				},
+				actorUser: {
+					status: UserStatus.ACTIVE,
+					emailVerifiedAt: { not: null },
+					passwordCredential: { is: { disabledAt: null } },
+					platformStaff: null,
+				},
+				organizationMembership: {
+					status: OrganizationMembershipStatus.ACTIVE,
+					roles: { some: { organizationRole: { key: 'owner', isSystem: true, isActive: true } } },
+				},
+			},
+			select: { id: true },
+		});
+		if (acceptance === null)
+			throw new ApiProblemException('ORGANIZATION_OWNER_ONBOARDING_REQUIRED');
 	}
 }
