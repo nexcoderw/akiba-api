@@ -141,6 +141,16 @@ const core = {
 		title: 'Organization account not found',
 		detail: 'No organization owner account exists for that email.',
 	},
+	OWNER_ORGANIZATION_PENDING: {
+		status: 403,
+		title: 'Organization activation pending',
+		detail: 'Your organization is awaiting activation. Contact your platform administrator.',
+	},
+	ORGANIZATION_OWNER_ONBOARDING_REQUIRED: {
+		status: 409,
+		title: 'Owner onboarding required',
+		detail: 'An active owner must complete invitation and email verification before activation.',
+	},
 	AUTH_SESSION_EXPIRED: {
 		status: 401,
 		title: 'Sign-in required',
