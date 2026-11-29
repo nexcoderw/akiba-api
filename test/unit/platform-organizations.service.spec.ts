@@ -287,7 +287,7 @@ describe('organization service contracts (adapter fake, not PostgreSQL)', () => 
 				ownerInvitation: { status: 'ACCEPTED' },
 				enrollmentChallenge: {
 					status: 'CONSUMED',
-				ownerEmailOtpChallenges: { some: { purpose: 'enrollment' } },
+					ownerEmailOtpChallenges: { some: { purpose: 'enrollment' } },
 				},
 				organizationMembership: { status: 'ACTIVE' },
 			},
