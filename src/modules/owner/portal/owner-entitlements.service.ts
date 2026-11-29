@@ -19,13 +19,20 @@ export class OwnerEntitlementsService {
 
 	read(context: TenantSecurityContext): Promise<SubscriptionEntitlementsDto> {
 		this.tenants.assert(context);
-		return this.transactions.run({ organizationId: context.organizationId }, async (transaction) => {
-			const permissions = await this.authorization.effectiveInTransaction(transaction, context);
-			if (!permissions.has(ORGANIZATION_PERMISSION.dashboardRead))
-				throw new ApiProblemException('ORGANIZATION_ACCESS_DENIED');
-			return {
-				featureKeys: await organizationFeatureKeys(transaction, context.organizationId, new Date()),
-			};
-		});
+		return this.transactions.run(
+			{ organizationId: context.organizationId },
+			async (transaction) => {
+				const permissions = await this.authorization.effectiveInTransaction(transaction, context);
+				if (!permissions.has(ORGANIZATION_PERMISSION.dashboardRead))
+					throw new ApiProblemException('ORGANIZATION_ACCESS_DENIED');
+				return {
+					featureKeys: await organizationFeatureKeys(
+						transaction,
+						context.organizationId,
+						new Date(),
+					),
+				};
+			},
+		);
 	}
 }
