@@ -199,7 +199,7 @@ export class PlatformOrganizationMutationsService {
 				enrollmentChallenge: {
 					status: OrganizationOwnerEnrollmentStatus.CONSUMED,
 					stepUpVerifiedAt: { not: null },
-				ownerEmailOtpChallenges: {
+					ownerEmailOtpChallenges: {
 						some: { purpose: 'enrollment', sentAt: { not: null }, consumedAt: { not: null } },
 					},
 				},
