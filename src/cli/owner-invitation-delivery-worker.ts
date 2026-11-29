@@ -84,6 +84,7 @@ async function main(): Promise<void> {
 	};
 	process.once('SIGINT', stop);
 	process.once('SIGTERM', stop);
+	let failurePhase: string | undefined;
 	try {
 		const gate = application.get(OwnerInvitationDeliveryGate);
 		phase = 'database_preflight';
@@ -116,12 +117,20 @@ async function main(): Promise<void> {
 				throw new Error('Worker scheduling failed.', { cause: error });
 			}
 		}
+	} catch (error: unknown) {
+		failurePhase = phase;
+		throw error;
 	} finally {
 		// Finish the bounded current batch; never return in-flight submissions to QUEUED.
 		phase = 'application_shutdown';
 		process.removeListener('SIGINT', stop);
 		process.removeListener('SIGTERM', stop);
-		await application.close();
+		try {
+			await application.close();
+		} catch (error: unknown) {
+			if (failurePhase === undefined) throw error;
+		}
+		if (failurePhase !== undefined) phase = failurePhase;
 	}
 }
 
