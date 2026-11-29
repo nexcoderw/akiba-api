@@ -85,6 +85,7 @@ async function main(): Promise<void> {
 	process.once('SIGINT', stop);
 	process.once('SIGTERM', stop);
 	let failurePhase: string | undefined;
+	let shutdownError: unknown;
 	try {
 		const gate = application.get(OwnerInvitationDeliveryGate);
 		phase = 'database_preflight';
@@ -104,17 +105,17 @@ async function main(): Promise<void> {
 			process.stdout.write(
 				`${JSON.stringify({ code: 'OWNER_INVITATION_QUEUE_CHECKED', queue })}\n`,
 			);
-			return;
-		}
-		const worker = application.get(OwnerInvitationDeliveryWorkerService);
-		phase = 'delivery_loop';
-		while (!shutdown.signal.aborted) {
-			await worker.runOnce(workerId);
-			try {
-				await delay(1000, undefined, { signal: shutdown.signal });
-			} catch (error: unknown) {
-				if (error instanceof Error && error.name === 'AbortError') continue;
-				throw new Error('Worker scheduling failed.', { cause: error });
+		} else {
+			const worker = application.get(OwnerInvitationDeliveryWorkerService);
+			phase = 'delivery_loop';
+			while (!shutdown.signal.aborted) {
+				await worker.runOnce(workerId);
+				try {
+					await delay(1000, undefined, { signal: shutdown.signal });
+				} catch (error: unknown) {
+					if (error instanceof Error && error.name === 'AbortError') continue;
+					throw new Error('Worker scheduling failed.', { cause: error });
+				}
 			}
 		}
 	} catch (error: unknown) {
@@ -128,9 +129,12 @@ async function main(): Promise<void> {
 		try {
 			await application.close();
 		} catch (error: unknown) {
-			if (failurePhase === undefined) throw error;
+			shutdownError = error;
 		}
 		if (failurePhase !== undefined) phase = failurePhase;
+	}
+	if (shutdownError !== undefined && failurePhase === undefined) {
+		throw new Error('Worker application shutdown failed.', { cause: shutdownError });
 	}
 }
 
