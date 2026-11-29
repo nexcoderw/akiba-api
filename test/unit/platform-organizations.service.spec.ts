@@ -255,17 +255,50 @@ describe('organization service contracts (adapter fake, not PostgreSQL)', () => 
 		expect(record).not.toHaveBeenCalled();
 	});
 	it.each([OrganizationStatus.PENDING, OrganizationStatus.SUSPENDED])(
-		'denies activation from %s without the missing approval and owner readiness evidence',
+		'denies activation from %s when it is ineligible',
 		async (status) => {
 			database.findUnique.mockResolvedValue({ ...organizationFixture(), status });
 			await expect(
 				writes.lifecycle(context, principal, ORGANIZATION_ID, 'activation', ORGANIZATION_TIME),
-			).rejects.toMatchObject({ publicCode: 'SERVICE_UNAVAILABLE' });
+			).rejects.toMatchObject({
+				publicCode:
+					status === OrganizationStatus.PENDING
+						? 'ORGANIZATION_OWNER_ONBOARDING_REQUIRED'
+						: 'SERVICE_UNAVAILABLE',
+			});
 			expect(database.updateMany).not.toHaveBeenCalled();
 			expect(record).not.toHaveBeenCalled();
 			expect(database.userCount).not.toHaveBeenCalled();
 		},
 	);
+	it('activates and audits a pending organization with verified owner onboarding', async () => {
+		database.findAcceptedOwner.mockResolvedValueOnce({ id: 'test-acceptance' });
+		database.findUnique.mockResolvedValueOnce(organizationFixture()).mockResolvedValueOnce({
+			...organizationFixture(),
+			status: OrganizationStatus.ACTIVE,
+			activatedAt: ORGANIZATION_TIME,
+		});
+		await expect(
+			writes.lifecycle(context, principal, ORGANIZATION_ID, 'activation', ORGANIZATION_TIME),
+		).resolves.toMatchObject({ status: OrganizationStatus.ACTIVE });
+		expect(database.findAcceptedOwner.mock.calls[0]?.[0]).toMatchObject({
+			where: {
+				organizationId: ORGANIZATION_ID,
+				ownerInvitation: { status: 'ACCEPTED' },
+				enrollmentChallenge: {
+					status: 'CONSUMED',
+					ownerEmailOtpChallenges: { some: { purpose: 'enrollment' } },
+				},
+				organizationMembership: { status: 'ACTIVE' },
+			},
+		});
+		expect(record.mock.calls[0]?.[1]).toMatchObject({
+			action: 'activation',
+			previousStatus: OrganizationStatus.PENDING,
+			resultingStatus: OrganizationStatus.ACTIVE,
+			changedFields: ['status', 'activatedAt'],
+		});
+	});
 	it.each([OrganizationStatus.PENDING, OrganizationStatus.ACTIVE, OrganizationStatus.SUSPENDED])(
 		'archives %s with a retained record and an atomic audit event',
 		async (status) => {

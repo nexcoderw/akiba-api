@@ -66,6 +66,7 @@ describe('owner login assurance boundary with the real session service', () => {
 				{
 					id: 'test-membership',
 					organizationId: 'test-organization',
+					organization: { status: 'ACTIVE' },
 					roles: [{ organizationRole: { key: 'owner', isSystem: true, isActive: true } }],
 				},
 			],
@@ -73,6 +74,29 @@ describe('owner login assurance boundary with the real session service', () => {
 		await expect(
 			service.login({ email: 'staff@example.com', password: 'fictional password' }, '192.0.2.1'),
 		).rejects.toMatchObject({ status: 401 });
+		expect(send).not.toHaveBeenCalled();
+		expect(transaction).not.toHaveBeenCalled();
+	});
+	it('reports pending activation only after the owner password is verified', async () => {
+		findUnique.mockResolvedValue({
+			id: 'test-user',
+			status: 'ACTIVE',
+			emailVerifiedAt: new Date('2026-01-01T00:00:00Z'),
+			platformStaff: null,
+			passwordCredential: { passwordHash: 'synthetic-hash', disabledAt: null },
+			organizationMemberships: [
+				{
+					organization: { status: 'PENDING' },
+					roles: [{ organizationRole: { key: 'owner', isSystem: true, isActive: true } }],
+				},
+			],
+		});
+		const input = { email: 'owner@example.com', password: 'fictional password' };
+		verifyPassword.mockResolvedValueOnce(false);
+		await expect(service.login(input, '192.0.2.1')).rejects.toMatchObject({ status: 401 });
+		await expect(service.login(input, '192.0.2.1')).rejects.toMatchObject({
+			publicCode: 'OWNER_ORGANIZATION_PENDING',
+		});
 		expect(send).not.toHaveBeenCalled();
 		expect(transaction).not.toHaveBeenCalled();
 	});
@@ -116,6 +140,7 @@ describe('owner login assurance boundary with the real session service', () => {
 								{
 									id: 'membership',
 									organizationId: 'organization',
+									organization: { status: 'ACTIVE' },
 									roles: [{ organizationRole: { key: 'owner', isSystem: true, isActive: true } }],
 								},
 							],

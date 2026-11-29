@@ -898,10 +898,11 @@ are in place. Use the existing verified Resend sender. Organization challenges a
 separate from Platform Admin authentication. The owner policy uses password plus email OTP and
 records that method as `password_email_otp`.
 
-An active owner submits their email and password to `POST /api/v1/owner/auth/login`. An email
-with no active owner membership in the selected portal receives `OWNER_ACCOUNT_NOT_FOUND`.
-A wrong password receives the credential error. Neither case sends mail. A successful password
-check sends a six-digit code via Resend and returns a short-lived opaque challenge.
+An active owner submits their email and password to `POST /api/v1/owner/auth/login`. The API reports
+`OWNER_ACCOUNT_NOT_FOUND` when the selected portal has no eligible owner membership. With a valid
+password and an eligible membership in a pending organization, it reports `OWNER_ORGANIZATION_PENDING`.
+A wrong password receives the credential error. A verified password for an active organization
+sends a six-digit code via Resend and returns a short-lived opaque challenge.
 `POST /api/v1/owner/auth/email-otp/verify` consumes that challenge before issuing the session.
 
 The invitee opens a delivered link, starts enrollment, and creates or confirms a password. The
@@ -909,4 +910,10 @@ restricted enrollment session can request its own email code and submit it with 
 acceptance. A code binds to the recipient, portal origin, purpose and credential versions. It
 expires within five minutes, allows at most five guesses, and can be consumed once. New codes
 replace previous ones and have a minimum one-minute resend interval per organization, account
-and purpose. First-owner acceptance and organization lifecycle activation remain separate.
+and purpose.
+
+After first-owner acceptance, an authorized platform administrator can activate a pending
+organization from the **Overview** tab. The API requires an accepted invitation, a consumed
+enrollment email code and its acceptance audit, and a live eligible owner membership. Activation
+commits the status change and the platform audit together. Suspended organization reactivation
+remains unavailable.
