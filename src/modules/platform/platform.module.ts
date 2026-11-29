@@ -5,6 +5,7 @@ import { PlatformBootstrapModule } from './bootstrap/platform-bootstrap.module.j
 import { PlatformDashboardModule } from './dashboard/platform-dashboard.module.js';
 import { PlatformOrganizationsModule } from './organizations/platform-organizations.module.js';
 import { PlatformOwnerOnboardingModule } from './owner-onboarding/platform-owner-onboarding.module.js';
+import { PlatformSubscriptionsModule } from './subscriptions/platform-subscriptions.module.js';
 
 @Module({
 	imports: [
@@ -13,6 +14,7 @@ import { PlatformOwnerOnboardingModule } from './owner-onboarding/platform-owner
 		PlatformDashboardModule,
 		PlatformOrganizationsModule,
 		PlatformOwnerOnboardingModule,
+		PlatformSubscriptionsModule,
 	],
 })
 export class PlatformModule {}

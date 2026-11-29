@@ -2,6 +2,8 @@
 export const PLATFORM_PERMISSION = Object.freeze({
 	identitiesManage: 'platform.identities.manage',
 	dashboardRead: 'platform.dashboard.read',
+	subscriptionsRead: 'platform.subscriptions.read',
+	subscriptionsManage: 'platform.subscriptions.manage',
 	organizationsRead: 'platform.organizations.read',
 	organizationsCreate: 'platform.organizations.create',
 	organizationsUpdate: 'platform.organizations.update',
