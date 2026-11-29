@@ -2,10 +2,15 @@ import 'reflect-metadata';
 
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { type LoggerService } from '@nestjs/common';
+import { HttpException, type LoggerService } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { PrismaService } from '@nexcoderw/akiba-db';
 
+import {
+	databaseErrorCode,
+	databaseFailureKind,
+	databaseSqlState,
+} from '../common/errors/database-error-code.js';
 import { OwnerInvitationDeliveryWorkerModule } from '../modules/platform/owner-onboarding/owner-invitation-delivery-worker.module.js';
 import { OwnerInvitationDeliveryGate } from '../modules/platform/owner-onboarding/owner-invitation-delivery.policy.js';
 import { OwnerInvitationDeliveryWorkerService } from '../modules/platform/owner-onboarding/owner-invitation-delivery-worker.service.js';
@@ -13,7 +18,6 @@ import { OwnerInvitationDeliveryWorkerService } from '../modules/platform/owner-
 const safeCodes = new Set([
 	'OWNER_INVITATION_WORKER_OPERATION_FAILED',
 	'OWNER_INVITATION_DELIVERY_UNCERTAIN',
-	'OWNER_INVITATION_WORKER_STOPPED',
 ]);
 const workerPhases = new Set([
 	'argument_validation',
@@ -138,10 +142,18 @@ async function main(): Promise<void> {
 	}
 }
 
-void main().catch(() => {
-	operationalEvent({
-		code: 'OWNER_INVITATION_WORKER_STOPPED',
-		phase,
-	});
+void main().catch((error: unknown) => {
+	const cause = error instanceof HttpException ? error.cause : error;
+	const safeguardsNotReady =
+		phase === 'database_preflight' && error instanceof HttpException && cause === undefined;
+	process.stderr.write(
+		`${JSON.stringify({
+			code: 'OWNER_INVITATION_WORKER_STOPPED',
+			phase,
+			databaseCode: databaseErrorCode(cause),
+			sqlState: databaseSqlState(cause),
+			databaseFailureKind: safeguardsNotReady ? 'safeguards_not_ready' : databaseFailureKind(cause),
+		})}\n`,
+	);
 	process.exitCode = 1;
 });
