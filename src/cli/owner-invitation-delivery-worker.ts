@@ -2,7 +2,7 @@ import 'reflect-metadata';
 
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { Logger, type LoggerService } from '@nestjs/common';
+import { type LoggerService } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { PrismaService } from '@nexcoderw/akiba-db';
 
@@ -14,6 +14,14 @@ const safeCodes = new Set([
 	'OWNER_INVITATION_WORKER_OPERATION_FAILED',
 	'OWNER_INVITATION_DELIVERY_UNCERTAIN',
 	'OWNER_INVITATION_WORKER_STOPPED',
+]);
+const workerPhases = new Set([
+	'argument_validation',
+	'application_bootstrap',
+	'database_preflight',
+	'queue_inspection',
+	'delivery_loop',
+	'application_shutdown',
 ]);
 
 /** Nest bootstrap exceptions can include driver details; log only reviewed worker metadata. */
@@ -34,6 +42,10 @@ function operationalEvent(value: unknown): boolean {
 				event[name] = property;
 		}
 	}
+	if ('phase' in value) {
+		const phase: unknown = Reflect.get(value, 'phase');
+		if (typeof phase === 'string' && workerPhases.has(phase)) event.phase = phase;
+	}
 	process.stderr.write(`${JSON.stringify(event)}\n`);
 	return true;
 }
@@ -51,6 +63,8 @@ const operationalLogger: LoggerService = {
 	},
 };
 
+let phase = 'argument_validation';
+
 async function main(): Promise<void> {
 	const args = process.argv.slice(2);
 	const checkOnly = args.length === 1 && args[0] === '--check';
@@ -59,6 +73,7 @@ async function main(): Promise<void> {
 	if (workerId === undefined || !/^[A-Za-z0-9._:-]{1,120}$/u.test(workerId)) {
 		throw new Error('Missing stable worker identity.');
 	}
+	phase = 'application_bootstrap';
 	const application = await NestFactory.createApplicationContext(
 		OwnerInvitationDeliveryWorkerModule,
 		{ logger: operationalLogger, abortOnError: false },
@@ -71,8 +86,10 @@ async function main(): Promise<void> {
 	process.once('SIGTERM', stop);
 	try {
 		const gate = application.get(OwnerInvitationDeliveryGate);
+		phase = 'database_preflight';
 		await gate.assertDatabase();
 		if (checkOnly) {
+			phase = 'queue_inspection';
 			const prisma = application.get(PrismaService);
 			const queue = await prisma.$queryRaw<
 				{ status: string; total: string; expiredQueued: string }[]
@@ -89,6 +106,7 @@ async function main(): Promise<void> {
 			return;
 		}
 		const worker = application.get(OwnerInvitationDeliveryWorkerService);
+		phase = 'delivery_loop';
 		while (!shutdown.signal.aborted) {
 			await worker.runOnce(workerId);
 			try {
@@ -100,6 +118,7 @@ async function main(): Promise<void> {
 		}
 	} finally {
 		// Finish the bounded current batch; never return in-flight submissions to QUEUED.
+		phase = 'application_shutdown';
 		process.removeListener('SIGINT', stop);
 		process.removeListener('SIGTERM', stop);
 		await application.close();
@@ -107,9 +126,9 @@ async function main(): Promise<void> {
 }
 
 void main().catch(() => {
-	new Logger('OwnerInvitationDeliveryWorker').error({
+	operationalEvent({
 		code: 'OWNER_INVITATION_WORKER_STOPPED',
-		message: 'Review protected configuration and database prerequisites before restarting.',
+		phase,
 	});
 	process.exitCode = 1;
 });
