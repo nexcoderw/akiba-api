@@ -68,9 +68,8 @@ describe('safe database diagnostics', () => {
 	});
 	it('reads SQLSTATE from direct PostgreSQL and driver adapter errors', () => {
 		expect(databaseSqlState({ code: '42P01', severity: 'ERROR' })).toBe('42P01');
-		expect(
-			databaseSqlState({ name: 'DriverAdapterError', cause: { originalCode: '42501' } }),
-		).toBe('42501');
+		const adapterError = { name: 'DriverAdapterError', cause: { originalCode: '42501' } };
+		expect(databaseSqlState(adapterError)).toBe('42501');
 	});
 	it.each([null, undefined, 'P2028', { code: 'private-secret' }, { code: 2028 }, {}])(
 		'rejects unsafe diagnostic values: %p',
