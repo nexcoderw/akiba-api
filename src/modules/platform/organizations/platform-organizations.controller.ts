@@ -178,7 +178,7 @@ export class PlatformOrganizationsController {
 	@ApiOperation({
 		summary: 'Activate an organization',
 		description:
-			'Requires platform.organizations.activate, admin Origin, CSRF and a current precondition. Valid PENDING/SUSPENDED activation requests currently return SERVICE_UNAVAILABLE without mutation: approval/readiness and verified owner MFA evidence are not implemented. Invalid transitions remain 409 and stale preconditions 412. Platform Owner authority cannot bypass this readiness gate.',
+			'Requires platform.organizations.activate, admin Origin, CSRF and a current precondition. A pending organization can be activated after an eligible owner completes email-verified invitation acceptance. Missing onboarding evidence returns 409. Suspended organization reactivation remains unavailable.',
 	})
 	@ApiOkResponse({ type: OrganizationResponseDto })
 	@ApiNotFoundResponse({ type: ApiErrorResponseDto })
