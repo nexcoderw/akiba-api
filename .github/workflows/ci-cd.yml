@@ -43,7 +43,7 @@ jobs:
           path: db
           persist-credentials: false
 
-      - name: Verify database supports platform enrollment and organization OTP
+      - name: Verify required database migrations
         shell: bash
         run: |
           if [[ ! -f db/prisma/migrations/20261119080000_platform_owner_enrollment/migration.sql ]]; then
@@ -52,6 +52,10 @@ jobs:
           fi
           if [[ ! -f db/prisma/migrations/20261127140000_organization_owner_email_otp/migration.sql ]]; then
             echo "::error title=Incompatible Akiba database revision::akiba-db-revision.txt must point to a reviewed akiba-db commit containing the organization owner email OTP migration."
+            exit 1
+          fi
+          if [[ ! -f db/prisma/migrations/20261129165000_platform_subscriptions/migration.sql ]]; then
+            echo "::error title=Incompatible Akiba database revision::akiba-db-revision.txt must point to a reviewed akiba-db commit containing the platform subscriptions migration."
             exit 1
           fi
 
