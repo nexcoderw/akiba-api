@@ -127,6 +127,7 @@ describe('PlatformLoginService', () => {
 			response: { code: 'PLATFORM_LOGIN_UNAVAILABLE' },
 		});
 		expect(verifyPassword).not.toHaveBeenCalled();
+		expect(userFindUnique).toHaveBeenCalledTimes(1);
 	});
 
 	it.each(['P2028', 'P2034', 'P2039'])(
@@ -171,7 +172,7 @@ describe('PlatformLoginService', () => {
 	);
 
 	it('returns the same safe unavailable error when the identity read cannot connect', async () => {
-		userFindUnique.mockRejectedValueOnce({ code: 'P1001' });
+		userFindUnique.mockRejectedValue({ code: 'P1001' });
 
 		await expect(
 			service.login({ email: 'admin@example.com', password: 'fictional password' }, '192.0.2.10'),
@@ -180,6 +181,22 @@ describe('PlatformLoginService', () => {
 			response: { code: 'PLATFORM_LOGIN_UNAVAILABLE' },
 		});
 		expect(verifyPassword).not.toHaveBeenCalled();
+		expect(runTransaction).not.toHaveBeenCalled();
+		expect(userFindUnique).toHaveBeenCalledTimes(2);
+		expect(consume).toHaveBeenCalledTimes(1);
+	});
+
+	it('resumes credential verification after a dropped lookup connection', async () => {
+		userFindUnique
+			.mockRejectedValueOnce(new Error('Connection terminated unexpectedly'))
+			.mockResolvedValue(null);
+		verifyPassword.mockResolvedValue(false);
+
+		await expect(
+			service.login({ email: 'admin@example.com', password: 'fictional password' }, '192.0.2.10'),
+		).rejects.toMatchObject({ status: 401 });
+		expect(userFindUnique).toHaveBeenCalledTimes(2);
+		expect(verifyPassword).toHaveBeenCalledTimes(1);
 		expect(runTransaction).not.toHaveBeenCalled();
 	});
 
