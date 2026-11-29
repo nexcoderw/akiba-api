@@ -26,6 +26,8 @@ import { effectivePlatformPermissions } from './platform-permission-policy.js';
 import { recordPlatformAuthentication } from './platform-authentication-audit.js';
 
 const LOGIN_TRANSACTION_MAX_WAIT_MS = 10_000;
+const LOGIN_TRANSACTION_TIMEOUT_MS = 10_000;
+const DEVELOPMENT_LOGIN_TRANSACTION_TIMEOUT_MS = 60_000;
 const IDENTITY_CONNECTION_RETRY_WINDOW_MS = 1_000;
 const IDENTITY_CONNECTION_RETRY_DELAY_MS = 150;
 
@@ -43,6 +45,7 @@ export class PlatformLoginService {
 	private readonly maximumAttempts: number;
 	private readonly emailOtpEnabled: boolean;
 	private readonly transactionMaxWaitMilliseconds: number;
+	private readonly transactionTimeoutMilliseconds: number;
 
 	constructor(
 		config: ConfigService<EnvironmentVariables, true>,
@@ -59,6 +62,10 @@ export class PlatformLoginService {
 			config.get('DATABASE_CONNECTION_TIMEOUT_MS', { infer: true }),
 			LOGIN_TRANSACTION_MAX_WAIT_MS,
 		);
+		this.transactionTimeoutMilliseconds =
+			config.get('NODE_ENV', { infer: true }) === 'development'
+				? DEVELOPMENT_LOGIN_TRANSACTION_TIMEOUT_MS
+				: LOGIN_TRANSACTION_TIMEOUT_MS;
 	}
 
 	async login(
@@ -175,7 +182,7 @@ export class PlatformLoginService {
 				{
 					isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
 					maxWait: this.transactionMaxWaitMilliseconds,
-					timeout: 10_000,
+					timeout: this.transactionTimeoutMilliseconds,
 				},
 			);
 		} catch (error: unknown) {
