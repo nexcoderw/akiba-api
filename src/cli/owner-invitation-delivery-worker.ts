@@ -2,7 +2,7 @@ import 'reflect-metadata';
 
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { Logger, type LoggerService } from '@nestjs/common';
+import { type LoggerService } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { PrismaService } from '@nexcoderw/akiba-db';
 
@@ -14,6 +14,14 @@ const safeCodes = new Set([
 	'OWNER_INVITATION_WORKER_OPERATION_FAILED',
 	'OWNER_INVITATION_DELIVERY_UNCERTAIN',
 	'OWNER_INVITATION_WORKER_STOPPED',
+]);
+const workerPhases = new Set([
+	'argument_validation',
+	'application_bootstrap',
+	'database_preflight',
+	'queue_inspection',
+	'delivery_loop',
+	'application_shutdown',
 ]);
 
 /** Nest bootstrap exceptions can include driver details; log only reviewed worker metadata. */
@@ -34,6 +42,10 @@ function operationalEvent(value: unknown): boolean {
 				event[name] = property;
 		}
 	}
+	if ('phase' in value) {
+		const phase: unknown = Reflect.get(value, 'phase');
+		if (typeof phase === 'string' && workerPhases.has(phase)) event.phase = phase;
+	}
 	process.stderr.write(`${JSON.stringify(event)}\n`);
 	return true;
 }
@@ -51,6 +63,8 @@ const operationalLogger: LoggerService = {
 	},
 };
 
+let phase = 'argument_validation';
+
 async function main(): Promise<void> {
 	const args = process.argv.slice(2);
 	const checkOnly = args.length === 1 && args[0] === '--check';
@@ -59,6 +73,7 @@ async function main(): Promise<void> {
 	if (workerId === undefined || !/^[A-Za-z0-9._:-]{1,120}$/u.test(workerId)) {
 		throw new Error('Missing stable worker identity.');
 	}
+	phase = 'application_bootstrap';
 	const application = await NestFactory.createApplicationContext(
 		OwnerInvitationDeliveryWorkerModule,
 		{ logger: operationalLogger, abortOnError: false },
@@ -69,10 +84,14 @@ async function main(): Promise<void> {
 	};
 	process.once('SIGINT', stop);
 	process.once('SIGTERM', stop);
+	let failurePhase: string | undefined;
+	let shutdownError: unknown;
 	try {
 		const gate = application.get(OwnerInvitationDeliveryGate);
+		phase = 'database_preflight';
 		await gate.assertDatabase();
 		if (checkOnly) {
+			phase = 'queue_inspection';
 			const prisma = application.get(PrismaService);
 			const queue = await prisma.$queryRaw<
 				{ status: string; total: string; expiredQueued: string }[]
@@ -86,30 +105,43 @@ async function main(): Promise<void> {
 			process.stdout.write(
 				`${JSON.stringify({ code: 'OWNER_INVITATION_QUEUE_CHECKED', queue })}\n`,
 			);
-			return;
-		}
-		const worker = application.get(OwnerInvitationDeliveryWorkerService);
-		while (!shutdown.signal.aborted) {
-			await worker.runOnce(workerId);
-			try {
-				await delay(1000, undefined, { signal: shutdown.signal });
-			} catch (error: unknown) {
-				if (error instanceof Error && error.name === 'AbortError') continue;
-				throw new Error('Worker scheduling failed.', { cause: error });
+		} else {
+			const worker = application.get(OwnerInvitationDeliveryWorkerService);
+			phase = 'delivery_loop';
+			while (!shutdown.signal.aborted) {
+				await worker.runOnce(workerId);
+				try {
+					await delay(1000, undefined, { signal: shutdown.signal });
+				} catch (error: unknown) {
+					if (error instanceof Error && error.name === 'AbortError') continue;
+					throw new Error('Worker scheduling failed.', { cause: error });
+				}
 			}
 		}
+	} catch (error: unknown) {
+		failurePhase = phase;
+		throw error;
 	} finally {
 		// Finish the bounded current batch; never return in-flight submissions to QUEUED.
+		phase = 'application_shutdown';
 		process.removeListener('SIGINT', stop);
 		process.removeListener('SIGTERM', stop);
-		await application.close();
+		try {
+			await application.close();
+		} catch (error: unknown) {
+			shutdownError = error;
+		}
+		if (failurePhase !== undefined) phase = failurePhase;
+	}
+	if (shutdownError !== undefined && failurePhase === undefined) {
+		throw new Error('Worker application shutdown failed.', { cause: shutdownError });
 	}
 }
 
 void main().catch(() => {
-	new Logger('OwnerInvitationDeliveryWorker').error({
+	operationalEvent({
 		code: 'OWNER_INVITATION_WORKER_STOPPED',
-		message: 'Review protected configuration and database prerequisites before restarting.',
+		phase,
 	});
 	process.exitCode = 1;
 });
