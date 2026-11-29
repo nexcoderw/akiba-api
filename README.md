@@ -917,3 +917,28 @@ organization from the **Overview** tab. The API requires an accepted invitation,
 enrollment email code and its acceptance audit, and a live eligible owner membership. Activation
 commits the status change and the platform audit together. Suspended organization reactivation
 remains unavailable.
+
+## Platform subscription plans
+
+Platform staff with the subscription read permission can view published plans, drafts, and scoped
+assignment history. The separate management permission authorizes saving and publishing drafts
+and assigning published versions. Mutations require platform MFA sessions, CSRF protection,
+optimistic revision checks and a durable audit write in the same transaction.
+
+Published versions and their included features stay fixed. Existing organizations keep their
+assigned version until an explicit new assignment takes effect or the subscription expires. One
+future assignment may be scheduled per organization. Once an assignment takes effect, an expired
+or feature-excluding assignment never falls back to the previous plan. Admin forms display and
+accept Kigali time. The API accepts offset-qualified timestamps and stores UTC instants.
+
+The tenant endpoint `GET /api/v1/owner/organizations/entitlements` derives the organization from the
+verified session and portal origin. It returns feature keys for that tenant only. This first release
+supports manual assignments and the Roles & Permissions entitlement. Payment collection and public
+custom-role workflows are separate releases.
+
+Before API release, deploy the reviewed subscription migration through the database repository's
+guarded workflow and commit its reviewed database revision in `akiba-db-revision.txt`. In
+development, publish a plan with Roles & Permissions and one without it, assign each to a different
+active organization, and verify the two isolated tenant entitlement responses. Repeat with a
+scheduled change and an expired assignment, then verify that an unprivileged platform session and
+an unrelated tenant cannot inspect or mutate subscription records.
