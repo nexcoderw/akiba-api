@@ -16,7 +16,10 @@ import type {
 	SubscriptionVersionDto,
 	UpdateSubscriptionDraftDto,
 } from './subscription-contracts.js';
-import { activeSubscription, subscriptionHistory } from '../../subscriptions/subscription-entitlements.js';
+import {
+	activeSubscription,
+	subscriptionHistory,
+} from '../../subscriptions/subscription-entitlements.js';
 
 export const SUBSCRIPTION_PAGE_SIZE = 25;
 const transactionOptions = { maxWait: 5000, timeout: 10000 };
@@ -124,17 +127,24 @@ export class PlatformSubscriptionsService {
 	}
 
 	async history(organizationId: string, page: number): Promise<SubscriptionHistoryDto> {
-		return this.prisma.$transaction(async (tx) => {
-			const [organization] = await tx.$queryRaw<{ id: string; now: Date }[]>`
+		return this.prisma.$transaction(
+			async (tx) => {
+				const [organization] = await tx.$queryRaw<{ id: string; now: Date }[]>`
 				SELECT id, clock_timestamp() AS now FROM public.organizations WHERE id = ${organizationId}::uuid
 			`;
-			if (!organization) throw new ApiProblemException('RESOURCE_NOT_FOUND');
-			const current = await activeSubscription(tx, organization.id, organization.now);
-			const offset = (page - 1) * SUBSCRIPTION_PAGE_SIZE;
-			const list = await subscriptionHistory(tx, organization.id, offset, SUBSCRIPTION_PAGE_SIZE + 1);
-			const history = list.slice(0, SUBSCRIPTION_PAGE_SIZE);
-			const [latest] = offset === 0 ? history : await subscriptionHistory(tx, organization.id, 0, 1);
-			const audit = await tx.$queryRaw<SubscriptionAuditDto[]>`
+				if (!organization) throw new ApiProblemException('RESOURCE_NOT_FOUND');
+				const current = await activeSubscription(tx, organization.id, organization.now);
+				const offset = (page - 1) * SUBSCRIPTION_PAGE_SIZE;
+				const list = await subscriptionHistory(
+					tx,
+					organization.id,
+					offset,
+					SUBSCRIPTION_PAGE_SIZE + 1,
+				);
+				const history = list.slice(0, SUBSCRIPTION_PAGE_SIZE);
+				const [latest] =
+					offset === 0 ? history : await subscriptionHistory(tx, organization.id, 0, 1);
+				const audit = await tx.$queryRaw<SubscriptionAuditDto[]>`
 				SELECT e.id, e.assignment_id AS "assignmentId", e.actor_platform_staff_id AS "actorPlatformStaffId",
 					e.action, e.created_at AS "createdAt"
 				FROM public.platform_subscription_audit_events e
@@ -143,15 +153,17 @@ export class PlatformSubscriptionsService {
 					AND a.id = ANY(${history.map(({ id }) => id)}::uuid[])
 				ORDER BY e.created_at DESC, e.id
 			`;
-			return {
-				current,
-				scheduled: latest && latest.effectiveAt > organization.now ? latest : null,
-				latestAssignmentId: latest?.id ?? null,
-				history,
-				audit,
-				hasMore: list.length > SUBSCRIPTION_PAGE_SIZE,
-			};
-		}, { ...transactionOptions, isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+				return {
+					current,
+					scheduled: latest && latest.effectiveAt > organization.now ? latest : null,
+					latestAssignmentId: latest?.id ?? null,
+					history,
+					audit,
+					hasMore: list.length > SUBSCRIPTION_PAGE_SIZE,
+				};
+			},
+			{ ...transactionOptions, isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+		);
 	}
 
 	async assign(
@@ -179,7 +191,10 @@ export class PlatformSubscriptionsService {
 				SELECT id, effective_at AS "effectiveAt" FROM public.organization_subscription_assignments
 				WHERE organization_id = ${organizationId}::uuid ORDER BY effective_at DESC LIMIT 1
 			`;
-			if ((previous?.id ?? null) !== input.expectedAssignmentId || (previous && previous.effectiveAt >= now))
+			if (
+				(previous?.id ?? null) !== input.expectedAssignmentId ||
+				(previous && previous.effectiveAt >= now)
+			)
 				throw new ApiProblemException('RESOURCE_CONFLICT');
 
 			const id = randomUUID();
@@ -235,8 +250,13 @@ function validName(input: SubscriptionDraftDto): string {
 	return name;
 }
 
-async function readVersion(tx: Prisma.TransactionClient, id: string): Promise<SubscriptionVersionDto> {
-	const [version] = await tx.$queryRaw<SubscriptionVersionDto[]>`${versions} WHERE v.id = ${id}::uuid`;
+async function readVersion(
+	tx: Prisma.TransactionClient,
+	id: string,
+): Promise<SubscriptionVersionDto> {
+	const [version] = await tx.$queryRaw<
+		SubscriptionVersionDto[]
+	>`${versions} WHERE v.id = ${id}::uuid`;
 	if (!version) throw new ApiProblemException('RESOURCE_NOT_FOUND');
 	return version;
 }
