@@ -55,6 +55,28 @@ describe('owner login assurance boundary with the real session service', () => {
 		jest.clearAllMocks();
 		verifyPassword.mockResolvedValue(true);
 	});
+	it('denies a platform identity even when it has an eligible owner membership', async () => {
+		findUnique.mockResolvedValueOnce({
+			id: 'test-user',
+			status: 'ACTIVE',
+			emailVerifiedAt: new Date('2026-01-01T00:00:00Z'),
+			platformStaff: { id: 'test-staff' },
+			passwordCredential: { passwordHash: 'synthetic-hash', disabledAt: null },
+			organizationMemberships: [
+				{
+					id: 'test-membership',
+					organizationId: 'test-organization',
+					roles: [{ organizationRole: { key: 'owner', isSystem: true, isActive: true } }],
+				},
+			],
+		});
+		await expect(
+			service.login({ email: 'staff@example.com', password: 'fictional password' }, '192.0.2.1'),
+		).rejects.toMatchObject({ status: 401 });
+		expect(send).not.toHaveBeenCalled();
+		expect(transaction).not.toHaveBeenCalled();
+	});
+
 	it('rejects exhausted admission before identity lookup or session work', async () => {
 		consume.mockImplementationOnce(() => {
 			throw new ApiProblemException('RATE_LIMITED');

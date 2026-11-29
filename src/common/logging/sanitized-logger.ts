@@ -9,6 +9,7 @@ const EVENTS = new Set([
 	'startup.failed',
 	'shutdown.failed',
 	'platform_login_rejected',
+	'platform_login_failed',
 	'platform_mfa_challenge_created',
 	'platform_mfa_rejected',
 	'platform_session_created',
@@ -43,6 +44,14 @@ export function sanitizedLog(message: unknown, level: LogLevel): Readonly<Record
 	if (input !== undefined && typeof input.event === 'string' && EVENTS.has(input.event)) {
 		if (typeof input.requestId === 'string' && /^req_[0-9a-f-]{36}$/u.test(input.requestId))
 			output.requestId = input.requestId;
+		if (
+			event === 'platform_login_failed' &&
+			(input.phase === 'identity_read' ||
+				input.phase === 'password_verification' ||
+				input.phase === 'challenge_transaction')
+		) {
+			output.phase = input.phase;
+		}
 		if (
 			typeof input.method === 'string' &&
 			/^(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS|OTHER)$/u.test(input.method)

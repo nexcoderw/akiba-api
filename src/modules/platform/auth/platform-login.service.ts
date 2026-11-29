@@ -19,6 +19,10 @@ import { PlatformTokenService } from './platform-token.service.js';
 import { effectivePlatformPermissions } from './platform-permission-policy.js';
 import { recordPlatformAuthentication } from './platform-authentication-audit.js';
 
+const LOGIN_TRANSACTION_MAX_WAIT_MS = 10_000;
+
+type LoginFailurePhase = 'identity_read' | 'password_verification' | 'challenge_transaction';
+
 /** Internal result: the controller puts the proof in an HttpOnly cookie. */
 export interface PlatformLoginChallenge extends PlatformMfaChallengeResponseDto {
 	readonly challengeToken: string;
@@ -30,6 +34,7 @@ export class PlatformLoginService {
 	private readonly challengeLifetimeMilliseconds: number;
 	private readonly maximumAttempts: number;
 	private readonly emailOtpEnabled: boolean;
+	private readonly transactionMaxWaitMilliseconds: number;
 
 	constructor(
 		config: ConfigService<EnvironmentVariables, true>,
@@ -42,6 +47,10 @@ export class PlatformLoginService {
 			config.get('PLATFORM_AUTH_MFA_CHALLENGE_TTL_SECONDS', { infer: true }) * 1000;
 		this.maximumAttempts = config.get('PLATFORM_AUTH_MFA_MAX_ATTEMPTS', { infer: true });
 		this.emailOtpEnabled = config.get('PLATFORM_AUTH_EMAIL_OTP_ENABLED', { infer: true });
+		this.transactionMaxWaitMilliseconds = Math.min(
+			config.get('DATABASE_CONNECTION_TIMEOUT_MS', { infer: true }),
+			LOGIN_TRANSACTION_MAX_WAIT_MS,
+		);
 	}
 
 	async login(
@@ -63,7 +72,7 @@ export class PlatformLoginService {
 		try {
 			identity = await this.readIdentity(email);
 		} catch (error: unknown) {
-			throw this.persistenceFailure(error);
+			throw this.loginFailure(error, 'identity_read', requestId);
 		}
 
 		const passwordHash = identity?.passwordCredential?.passwordHash ?? this.passwords.dummyHash;
@@ -75,7 +84,7 @@ export class PlatformLoginService {
 				identity?.passwordCredential?.normalization ?? 'raw',
 			);
 		} catch (error: unknown) {
-			throw this.persistenceFailure(error);
+			throw this.loginFailure(error, 'password_verification', requestId);
 		}
 		if (
 			!passwordValid ||
@@ -157,12 +166,12 @@ export class PlatformLoginService {
 				},
 				{
 					isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-					maxWait: 5000,
+					maxWait: this.transactionMaxWaitMilliseconds,
 					timeout: 10_000,
 				},
 			);
 		} catch (error: unknown) {
-			throw this.persistenceFailure(error);
+			throw this.loginFailure(error, 'challenge_transaction', requestId);
 		}
 		this.logger.log(
 			JSON.stringify({
@@ -230,8 +239,9 @@ export class PlatformLoginService {
 		});
 	}
 
-	private persistenceFailure(error: unknown): Error {
+	private loginFailure(error: unknown, phase: LoginFailurePhase, requestId?: string): Error {
 		if (error instanceof UnauthorizedException) return error;
+		this.logger.error({ event: 'platform_login_failed', phase, requestId });
 		return new ServiceUnavailableException(
 			{
 				code: 'PLATFORM_LOGIN_UNAVAILABLE',
