@@ -19,6 +19,16 @@ const EVENTS = new Set([
 	'owner_session_created',
 ]);
 
+const DATABASE_FAILURE_KINDS = new Set([
+	'client_initialization',
+	'query_validation',
+	'unknown_request',
+	'driver_adapter',
+	'dns',
+	'connection',
+	'tls',
+]);
+
 function record(message: unknown): Record<string, unknown> | undefined {
 	let candidate: unknown = message;
 	if (typeof message === 'string' && message.length <= 8192) {
@@ -100,6 +110,11 @@ export function sanitizedLog(message: unknown, level: LogLevel): Readonly<Record
 						diagnostics.transactionFailure,
 					)
 						? diagnostics.transactionFailure
+						: undefined,
+				databaseFailureKind:
+					typeof diagnostics.databaseFailureKind === 'string' &&
+					DATABASE_FAILURE_KINDS.has(diagnostics.databaseFailureKind)
+						? diagnostics.databaseFailureKind
 						: undefined,
 			};
 		}

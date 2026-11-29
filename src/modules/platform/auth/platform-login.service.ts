@@ -1,3 +1,9 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
+import {
+	databaseErrorCode,
+	databaseFailureKind,
+} from '../../../common/errors/database-error-code.js';
 import { normalizeEmailIdentity } from '../../../common/identity/email-identity.js';
 import { accountCanAuthenticate } from '../../../common/identity/account-state.policy.js';
 import {
@@ -20,6 +26,8 @@ import { effectivePlatformPermissions } from './platform-permission-policy.js';
 import { recordPlatformAuthentication } from './platform-authentication-audit.js';
 
 const LOGIN_TRANSACTION_MAX_WAIT_MS = 10_000;
+const IDENTITY_CONNECTION_RETRY_WINDOW_MS = 1_000;
+const IDENTITY_CONNECTION_RETRY_DELAY_MS = 150;
 
 type LoginFailurePhase = 'identity_read' | 'password_verification' | 'challenge_transaction';
 
@@ -70,7 +78,7 @@ export class PlatformLoginService {
 		}
 		let identity: Awaited<ReturnType<typeof this.readIdentity>>;
 		try {
-			identity = await this.readIdentity(email);
+			identity = await this.readIdentityForLogin(email);
 		} catch (error: unknown) {
 			throw this.loginFailure(error, 'identity_read', requestId);
 		}
@@ -193,6 +201,22 @@ export class PlatformLoginService {
 				...(recoveryAvailable ? (['recovery_code'] as const) : []),
 			],
 		};
+	}
+
+	private async readIdentityForLogin(email: string) {
+		const startedAt = performance.now();
+		try {
+			return await this.readIdentity(email);
+		} catch (error: unknown) {
+			const code = databaseErrorCode(error);
+			const connectionFailed =
+				code === 'P1001' || code === 'P1017' || databaseFailureKind(error) === 'connection';
+			if (!connectionFailed || performance.now() - startedAt >= IDENTITY_CONNECTION_RETRY_WINDOW_MS)
+				throw error;
+		}
+		// Only retry the read outside the transaction. Password and challenge work has not started.
+		await delay(IDENTITY_CONNECTION_RETRY_DELAY_MS);
+		return this.readIdentity(email);
 	}
 
 	private readIdentity(
