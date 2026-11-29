@@ -71,7 +71,10 @@ export class OwnerLoginService {
 						organizationRole.isActive,
 				),
 			) ?? [];
-		const membership = ownerMemberships.length === 1 ? ownerMemberships[0] : undefined;
+		const activeMemberships = ownerMemberships.filter(
+			({ organization }) => organization.status === OrganizationStatus.ACTIVE,
+		);
+		const membership = activeMemberships.length === 1 ? activeMemberships[0] : undefined;
 		if (identity === null || ownerMemberships.length === 0) {
 			throw new ApiProblemException('OWNER_ACCOUNT_NOT_FOUND');
 		}
@@ -79,10 +82,15 @@ export class OwnerLoginService {
 			!passwordValid ||
 			!accountCanAuthenticate(identity.status, identity.emailVerifiedAt) ||
 			identity.passwordCredential?.disabledAt !== null ||
-			identity.platformStaff !== null ||
-			membership === undefined
+			identity.platformStaff !== null
 		) {
 			this.logger.warn(JSON.stringify({ event: 'owner_login_rejected' }));
+			throw new UnauthorizedException(OWNER_AUTH_ERROR.invalidCredentials);
+		}
+		if (activeMemberships.length === 0) {
+			throw new ApiProblemException('OWNER_ORGANIZATION_PENDING');
+		}
+		if (membership === undefined) {
 			throw new UnauthorizedException(OWNER_AUTH_ERROR.invalidCredentials);
 		}
 
@@ -135,13 +143,14 @@ export class OwnerLoginService {
 					where: {
 						status: OrganizationMembershipStatus.ACTIVE,
 						organization: {
-							status: OrganizationStatus.ACTIVE,
+							status: { in: [OrganizationStatus.ACTIVE, OrganizationStatus.PENDING] },
 							...(organizationSlug === undefined ? {} : { slug: organizationSlug }),
 						},
 					},
 					select: {
 						id: true,
 						organizationId: true,
+						organization: { select: { status: true } },
 						roles: {
 							select: {
 								organizationRole: { select: { key: true, isSystem: true, isActive: true } },
