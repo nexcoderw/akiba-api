@@ -43,7 +43,10 @@ export function createPlatformOrganizationsDatabaseFixture() {
 	const updateMany = jest
 		.fn<(args: unknown) => Promise<{ count: number }>>()
 		.mockResolvedValue({ count: 1 });
+	const findAcceptedOwner = jest.fn<(args: unknown) => Promise<{ id: string } | null>>();
+	findAcceptedOwner.mockResolvedValue(null);
 	const client = {
+		organizationOwnerAcceptanceAuditEvent: { findFirst: findAcceptedOwner },
 		organizationAuditEvent: {
 			create: jest.fn<(args: unknown) => Promise<{ id: string }>>().mockResolvedValue({
 				id: '77777777-7777-4777-8777-777777777777',
@@ -65,6 +68,7 @@ export function createPlatformOrganizationsDatabaseFixture() {
 		findMany,
 		create,
 		updateMany,
+		findAcceptedOwner,
 		auditCreate: client.organizationAuditEvent.create,
 		runTransaction,
 		prisma: { ...client, $transaction: runTransaction },
