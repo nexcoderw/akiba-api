@@ -942,3 +942,26 @@ development, publish a plan with Roles & Permissions and one without it, assign 
 active organization, and verify the two isolated tenant entitlement responses. Repeat with a
 scheduled change and an expired assignment, then verify that an unprivileged platform session and
 an unrelated tenant cannot inspect or mutate subscription records.
+
+### Organization Roles & Permissions
+
+The tenant roles workspace reads only the active organization bound to the verified portal session.
+Role endpoints require the effective plan feature and the live operation permission. Mutation
+requests also require the owner-context CSRF proof, an enabled `ORGANIZATION_ROLES_WRITES_ENABLED`
+setting, and expected role or membership versions where applicable. The setting defaults to
+`false`. Keep writes disabled until the authorized development checks for scoped lookups,
+delegation, protected Owner authorization, and downgrade behavior have passed.
+
+The role editor works with existing active organization memberships and verified credentials.
+It creates no new users or invitations. When the role feature becomes unavailable, stored custom
+roles and assignments remain available for reevaluation on a later entitled plan. Their grants
+pause on the next server authorization check. Protected Owner grants remain available.
+Administrators review a bounded teammate preview and an aggregate affected-capability list before
+saving a downgrade or a plan expiry that pauses custom grants. The API recomputes the preview
+under the same organization lock used by role mutations and rejects stale confirmation.
+
+Run the offline API checks before rollout. On an approved development target, exercise the
+same role request as an entitled owner, an owner on a plan without the feature, a member lacking
+the operation grant, and a member in another organization. Then confirm a plan downgrade pauses
+an assigned grant without deleting the assignment or blocking the Owner, and that an entitlement
+restoration resumes eligible grants.
