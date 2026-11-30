@@ -362,6 +362,7 @@ describe('tenant security boundary (offline adapters, real guards and services)'
 		rolesEntitled = true;
 		const entitled = await list().expect(200);
 		expect(entitled.body).toMatchObject({
+			canCreate: true,
 			writesEnabled: false,
 			roles: [{ id: ROLE_A, editable: false }],
 		});
