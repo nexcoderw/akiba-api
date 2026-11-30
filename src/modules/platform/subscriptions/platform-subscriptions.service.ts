@@ -13,13 +13,16 @@ import type {
 	SubscriptionDraftDto,
 	SubscriptionFeatureDto,
 	SubscriptionHistoryDto,
+	SubscriptionImpactDto,
 	SubscriptionVersionDto,
 	UpdateSubscriptionDraftDto,
 } from './subscription-contracts.js';
 import {
 	activeSubscription,
+	ROLES_MANAGEMENT_FEATURE,
 	subscriptionHistory,
 } from '../../subscriptions/subscription-entitlements.js';
+import { subscriptionImpact } from './subscription-downgrade.js';
 
 export const SUBSCRIPTION_PAGE_SIZE = 25;
 const transactionOptions = { maxWait: 5000, timeout: 10000 };
@@ -172,30 +175,11 @@ export class PlatformSubscriptionsService {
 		actor: AuditActor,
 	): Promise<{ id: string }> {
 		return this.prisma.$transaction(async (tx) => {
-			const [organization] = await tx.$queryRaw<{ status: string }[]>`
-				SELECT status::text FROM public.organizations WHERE id = ${organizationId}::uuid FOR UPDATE
-			`;
-			if (!organization) throw new ApiProblemException('RESOURCE_NOT_FOUND');
-			if (organization.status !== 'pending' && organization.status !== 'active')
-				throw new ApiProblemException('RESOURCE_CONFLICT');
-
-			const [clock] = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`;
-			if (!clock) throw new ApiProblemException('SERVICE_UNAVAILABLE');
-			const now = clock.now;
-			const effectiveAt = input.effectiveAt ? new Date(input.effectiveAt) : now;
-			const expiresAt = input.expiresAt ? new Date(input.expiresAt) : null;
-			if (effectiveAt < now || (expiresAt && expiresAt <= effectiveAt))
-				throw new ApiProblemException('VALIDATION_FAILED');
-
-			const [previous] = await tx.$queryRaw<{ id: string; effectiveAt: Date }[]>`
-				SELECT id, effective_at AS "effectiveAt" FROM public.organization_subscription_assignments
-				WHERE organization_id = ${organizationId}::uuid ORDER BY effective_at DESC LIMIT 1
-			`;
-			if (
-				(previous?.id ?? null) !== input.expectedAssignmentId ||
-				(previous && previous.effectiveAt >= now)
-			)
-				throw new ApiProblemException('RESOURCE_CONFLICT');
+			const plan = await this.prepareAssignment(tx, organizationId, input);
+			const impact = await subscriptionImpact(tx, organizationId, input, plan);
+			if (impact.confirmationToken !== null && input.confirmationToken !== impact.confirmationToken)
+				throw new ApiProblemException('SUBSCRIPTION_DOWNGRADE_REVIEW_REQUIRED');
+			const { effectiveAt, expiresAt } = plan;
 
 			const id = randomUUID();
 			const created = await tx.$executeRaw`
@@ -209,6 +193,58 @@ export class PlatformSubscriptionsService {
 			await writeAudit(tx, actor, 'subscription_assigned', id);
 			return { id };
 		}, transactionOptions);
+	}
+
+	previewAssignment(
+		organizationId: string,
+		input: AssignSubscriptionDto,
+	): Promise<SubscriptionImpactDto> {
+		return this.prisma.$transaction(async (tx) => {
+			const plan = await this.prepareAssignment(tx, organizationId, input);
+			return subscriptionImpact(tx, organizationId, input, plan);
+		}, transactionOptions);
+	}
+
+	private async prepareAssignment(
+		tx: Prisma.TransactionClient,
+		organizationId: string,
+		input: AssignSubscriptionDto,
+	) {
+		const [organization] = await tx.$queryRaw<{ status: string }[]>`
+			SELECT status::text FROM public.organizations WHERE id = ${organizationId}::uuid FOR UPDATE
+		`;
+		if (!organization) throw new ApiProblemException('RESOURCE_NOT_FOUND');
+		if (organization.status !== 'pending' && organization.status !== 'active')
+			throw new ApiProblemException('RESOURCE_CONFLICT');
+
+		const [clock] = await tx.$queryRaw<{ now: Date }[]>`SELECT clock_timestamp() AS now`;
+		if (!clock) throw new ApiProblemException('SERVICE_UNAVAILABLE');
+		const now = clock.now;
+		const effectiveAt = input.effectiveAt ? new Date(input.effectiveAt) : now;
+		const expiresAt = input.expiresAt ? new Date(input.expiresAt) : null;
+		if (effectiveAt < now || (expiresAt && expiresAt <= effectiveAt))
+			throw new ApiProblemException('VALIDATION_FAILED');
+
+		const [previous] = await tx.$queryRaw<{ id: string; effectiveAt: Date }[]>`
+			SELECT id, effective_at AS "effectiveAt" FROM public.organization_subscription_assignments
+			WHERE organization_id = ${organizationId}::uuid ORDER BY effective_at DESC LIMIT 1
+		`;
+		if (
+			(previous?.id ?? null) !== input.expectedAssignmentId ||
+			(previous && previous.effectiveAt >= now)
+		)
+			throw new ApiProblemException('RESOURCE_CONFLICT');
+
+		const [target] = await tx.$queryRaw<{ hasRoles: boolean }[]>`
+			SELECT EXISTS (
+				SELECT 1 FROM public.platform_subscription_plan_features
+				WHERE plan_version_id = v.id AND feature_key = ${ROLES_MANAGEMENT_FEATURE}
+			) AS "hasRoles"
+			FROM public.platform_subscription_plan_versions v
+			WHERE v.id = ${input.planVersionId}::uuid AND v.published_at IS NOT NULL
+		`;
+		if (!target) throw new ApiProblemException('RESOURCE_CONFLICT');
+		return { effectiveAt, expiresAt, hasRoles: target.hasRoles };
 	}
 
 	private async insertDraft(
