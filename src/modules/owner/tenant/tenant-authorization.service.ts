@@ -27,9 +27,13 @@ export class TenantAuthorizationService {
 		const token = this.cookies.readSession(request);
 		if (token === undefined) throw new ApiProblemException('UNAUTHENTICATED');
 		const principal = await this.sessions.authenticate(token);
-		const access = principal.organizations.find(
-			(item) => item.slug === route.slug && item.status === OrganizationStatus.ACTIVE,
+		// A fixed portal origin has no tenant slug. Only the session's single active binding can select it.
+		const matches = principal.organizations.filter(
+			(item) =>
+				item.status === OrganizationStatus.ACTIVE &&
+				(route.slug === null || item.slug === route.slug),
 		);
+		const access = matches.length === 1 ? matches[0] : undefined;
 		if (access === undefined) throw new ApiProblemException('ORGANIZATION_UNAVAILABLE');
 		const context: TenantSecurityContext = Object.freeze({
 			principal: 'organization',
