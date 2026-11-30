@@ -34,6 +34,7 @@ const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
 const ROLE_A = '12121212-1212-4212-8212-121212121212';
 const ROLE_B = '23232323-2323-4323-8323-232323232323';
+const CUSTOM_ROLE = '45454545-4545-4545-8545-454545454545';
 const USER = '33333333-3333-4333-8333-333333333333';
 const SESSION = '44444444-4444-4444-8444-444444444444';
 const MEMBERSHIP = '55555555-5555-4555-8555-555555555555';
@@ -108,6 +109,8 @@ describe('tenant security boundary (offline adapters, real guards and services)'
 	let removedAfterAuthentication: boolean;
 	let systemOwner: boolean;
 	let rolesEntitled: boolean;
+	let customRole: ReturnType<typeof roleRow> | null;
+	const roleAudit: string[] = [];
 	let runtimeConfig: ConfigService;
 	let failNextRead: boolean;
 	let inactiveMemberships: Set<string>;
@@ -202,13 +205,74 @@ describe('tenant security boundary (offline adapters, real guards and services)'
 					return Promise.resolve([roleRow(scope === A ? ROLE_A : ROLE_B)]);
 				},
 				findFirst: (args: {
-					where: { organizationId: string; id: string; isSystem?: boolean };
+					where: {
+						organizationId: string;
+						id: string;
+						isSystem?: boolean;
+						isActive?: boolean;
+						authorizationVersion?: number;
+					};
 				}) => {
-					if (args.where.organizationId !== scope) throw new Error('Unscoped role lookup.');
-					const id = scope === A ? ROLE_A : ROLE_B;
+					const { where } = args;
+					if (where.organizationId !== scope) throw new Error('Unscoped role lookup.');
+					const owner = roleRow(scope === A ? ROLE_A : ROLE_B);
+					const role = where.id === owner.id ? owner : scope === A ? customRole : null;
 					return Promise.resolve(
-						args.where.id === id && args.where.isSystem !== false ? roleRow(id) : null,
+						role?.id === where.id &&
+							(where.isSystem === undefined || where.isSystem === role.isSystem) &&
+							(where.isActive === undefined || where.isActive === role.isActive) &&
+							(where.authorizationVersion === undefined ||
+								where.authorizationVersion === role.authorizationVersion)
+							? role
+							: null,
 					);
+				},
+				create: (args: {
+					data: {
+						organizationId: string;
+						name: string;
+						key: string;
+						description?: string;
+						isSystem: boolean;
+						isActive: boolean;
+					};
+				}) => {
+					const { organizationId, name, key, description, isSystem, isActive } = args.data;
+					if (scope !== A || organizationId !== scope) throw new Error('Unscoped role creation.');
+					customRole = {
+						...roleRow(CUSTOM_ROLE),
+						name,
+						key,
+						description: description ?? null,
+						isSystem,
+						isActive,
+					};
+					return Promise.resolve(customRole);
+				},
+				updateMany: (args: {
+					where: { organizationId: string; id: string; authorizationVersion: number };
+					data: { name?: string; description?: string | null; isActive?: boolean };
+				}) => {
+					if (args.where.organizationId !== scope) throw new Error('Unscoped role update.');
+					if (
+						scope !== A ||
+						!customRole ||
+						customRole.id !== args.where.id ||
+						customRole.authorizationVersion !== args.where.authorizationVersion
+					)
+						return Promise.resolve({ count: 0 });
+					if (args.data.name !== undefined) customRole.name = args.data.name;
+					if (args.data.description !== undefined) customRole.description = args.data.description;
+					if (args.data.isActive !== undefined) customRole.isActive = args.data.isActive;
+					customRole.authorizationVersion++;
+					return Promise.resolve({ count: 1 });
+				},
+			},
+			organizationAuthorizationAuditEvent: {
+				create: (args: { data: { organizationId: string; action: string } }) => {
+					if (args.data.organizationId !== scope) throw new Error('Unscoped role audit.');
+					roleAudit.push(args.data.action);
+					return Promise.resolve({});
 				},
 			},
 			organizationMembership: {
@@ -269,12 +333,12 @@ describe('tenant security boundary (offline adapters, real guards and services)'
 		return operation(client);
 	}
 
-	function roleRow(id: string) {
+	function roleRow(id: string, description: string | null = null) {
 		return {
 			id,
 			key: 'owner',
 			name: 'Protected Owner',
-			description: null,
+			description,
 			isSystem: true,
 			isActive: true,
 			authorizationVersion: 1,
@@ -334,6 +398,8 @@ describe('tenant security boundary (offline adapters, real guards and services)'
 		removedAfterAuthentication = false;
 		systemOwner = true;
 		rolesEntitled = false;
+		customRole = null;
+		roleAudit.length = 0;
 		runtimeConfig.set('ORGANIZATION_ROLES_WRITES_ENABLED', false);
 		failNextRead = false;
 		inactiveMemberships = new Set();
@@ -437,6 +503,40 @@ describe('tenant security boundary (offline adapters, real guards and services)'
 			.set('x-owner-csrf-token', TOKEN)
 			.send({ expectedVersion: 1 })
 			.expect(404);
+	});
+
+	it('creates, updates and disables a custom role through the owner API', async () => {
+		rolesEntitled = true;
+		runtimeConfig.set('ORGANIZATION_ROLES_WRITES_ENABLED', true);
+		const base = '/api/v1/owner/organizations/roles';
+		const details = `${base}/${CUSTOM_ROLE}`;
+		const api = () => request(app.getHttpServer());
+		const fromOwner = (call: request.Test) =>
+			call.set('Host', 'api.akiba.com').set('Origin', A_ORIGIN).set('Cookie', roleCookies());
+		const write = (call: request.Test) => fromOwner(call).set('x-owner-csrf-token', TOKEN);
+
+		await write(api().post(base))
+			.send({ name: 'Team lead', description: 'Temporary', key: 'custom.team-lead' })
+			.expect(204);
+		const created = await fromOwner(api().get(details)).expect(200);
+		expect(created.body).toMatchObject({
+			name: 'Team lead',
+			isActive: true,
+			permissionKeys: [],
+			version: 1,
+		});
+
+		await write(api().patch(details))
+			.send({ expectedVersion: 1, name: 'Team coordinator', description: null })
+			.expect(204);
+		const updated = await fromOwner(api().get(details)).expect(200);
+		expect(updated.body).toMatchObject({ name: 'Team coordinator', description: null, version: 2 });
+
+		await write(api().delete(details)).send({ expectedVersion: 1 }).expect(404);
+		await write(api().delete(details)).send({ expectedVersion: 2 }).expect(204);
+		const disabled = await fromOwner(api().get(details)).expect(200);
+		expect(disabled.body).toMatchObject({ isActive: false, editable: false, version: 3 });
+		expect(roleAudit).toEqual(['role_created', 'role_details_changed', 'role_disabled']);
 	});
 
 	it('keeps role writes off by default and protects the owner even after enabling them', async () => {
