@@ -38,27 +38,9 @@ export class OrganizationRoleWorkspaceService {
 	read(context: TenantSecurityContext, query: RoleWorkspaceQuery): Promise<RoleWorkspaceDto> {
 		this.tenants.assert(context);
 		return this.transactions.run({ organizationId: context.organizationId }, async (tx) => {
-			const entitled = await this.authorization.hasRolesEntitlement(tx, context);
-			const grants = await this.authorization.effectiveInTransaction(tx, context, entitled);
-			if (!grants.has(ORGANIZATION_PERMISSION.rolesRead))
-				throw new ApiProblemException('ORGANIZATION_ACCESS_DENIED');
-			if (!entitled) throw new ApiProblemException('ORGANIZATION_ROLES_NOT_ENTITLED');
-
+			const grants = await this.readGrants(tx, context);
 			const writesEnabled = this.writesEnabled();
-			const roleSelect = {
-				id: true,
-				key: true,
-				name: true,
-				description: true,
-				isSystem: true,
-				isActive: true,
-				authorizationVersion: true,
-				permissions: { select: { organizationPermission: { select: { key: true } } } },
-				memberships: {
-					where: { organizationMembershipId: context.membershipId },
-					select: { organizationMembershipId: true },
-				},
-			} satisfies Prisma.OrganizationRoleSelect;
+			const roleSelect = this.roleSelect(context);
 			const roleRows = await tx.organizationRole.findMany({
 				where: {
 					organizationId: context.organizationId,
@@ -96,6 +78,45 @@ export class OrganizationRoleWorkspaceService {
 				writesEnabled,
 			};
 		});
+	}
+
+	readRole(context: TenantSecurityContext, roleId: string): Promise<OrganizationRoleDto> {
+		this.tenants.assert(context);
+		return this.transactions.run({ organizationId: context.organizationId }, async (tx) => {
+			const grants = await this.readGrants(tx, context);
+			const role = await tx.organizationRole.findFirst({
+				where: this.tenants.resourceWhere(context, roleId),
+				select: this.roleSelect(context),
+			});
+			if (!role) throw new ApiProblemException('RESOURCE_NOT_FOUND');
+			return toRole(role, grants, this.writesEnabled());
+		});
+	}
+
+	private async readGrants(tx: Prisma.TransactionClient, context: TenantSecurityContext) {
+		const entitled = await this.authorization.hasRolesEntitlement(tx, context);
+		const grants = await this.authorization.effectiveInTransaction(tx, context, entitled);
+		if (!grants.has(ORGANIZATION_PERMISSION.rolesRead))
+			throw new ApiProblemException('ORGANIZATION_ACCESS_DENIED');
+		if (!entitled) throw new ApiProblemException('ORGANIZATION_ROLES_NOT_ENTITLED');
+		return grants;
+	}
+
+	private roleSelect(context: TenantSecurityContext) {
+		return {
+			id: true,
+			key: true,
+			name: true,
+			description: true,
+			isSystem: true,
+			isActive: true,
+			authorizationVersion: true,
+			permissions: { select: { organizationPermission: { select: { key: true } } } },
+			memberships: {
+				where: { organizationMembershipId: context.membershipId },
+				select: { organizationMembershipId: true },
+			},
+		} satisfies Prisma.OrganizationRoleSelect;
 	}
 
 	private members(
