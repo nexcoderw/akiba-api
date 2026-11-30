@@ -8,6 +8,11 @@ export const ORGANIZATION_PERMISSION = Object.freeze({
 	rolesUpdate: 'organization.roles.update',
 	rolesAssign: 'organization.roles.assign',
 	rolesSystem: 'organization.roles.system',
+	reportsRead: 'organization.reports.read',
+	branchesRead: 'organization.branches.read',
+	branchesCreate: 'organization.branches.create',
+	branchesArchive: 'organization.branches.archive',
+	auditExport: 'organization.audit.export',
 } as const);
 
 export type OrganizationPermission =
