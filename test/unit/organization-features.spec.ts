@@ -108,9 +108,8 @@ describe('organization plan features', () => {
 			canArchive: false,
 			canCreate: false,
 		});
-		const [scope] = run.mock.calls[0];
-		expect(scope).toEqual({ organizationId });
-		expect(effective.mock.calls[0].slice(1)).toEqual([context, true]);
+		expect(run.mock.calls[0]?.[0]).toEqual({ organizationId });
+		expect(effective.mock.calls[0]?.slice(1)).toEqual([context, true]);
 		expect(branches).toHaveBeenCalledWith({
 			where: { organizationId, code: { gt: 'kigali' } },
 			orderBy: { code: 'asc' },
@@ -127,7 +126,7 @@ describe('organization plan features', () => {
 		await expect(service.archiveBranch(context, branchId)).rejects.toMatchObject({
 			publicCode: 'RESOURCE_NOT_FOUND',
 		});
-		expect(archive.mock.calls[0][0]).toMatchObject({
+		expect(archive.mock.calls[0]?.[0]).toMatchObject({
 			where: { organizationId, id: branchId, archivedAt: null },
 		});
 		expect(audit).not.toHaveBeenCalled();
@@ -161,8 +160,8 @@ describe('organization plan features', () => {
 		expect(report.asOf.getTime() - report.windowStart.getTime()).toBe(30 * 86_400_000);
 		expect(report.activeCustomRoles).toBe(5);
 		expect(report.accessEvents).toBe(7);
-		expect(memberships.mock.calls[0][0]).toMatchObject({ where: { organizationId } });
-		expect(rolesCount.mock.calls[0][0]).toMatchObject({
+		expect(memberships.mock.calls[0]?.[0]).toMatchObject({ where: { organizationId } });
+		expect(rolesCount.mock.calls[0]?.[0]).toMatchObject({
 			where: { organizationId, isActive: true, isSystem: false },
 		});
 		expect(eventsCount).toHaveBeenCalledWith({
@@ -177,7 +176,7 @@ describe('organization plan features', () => {
 		await expect(service.readAudit(context, branchId)).rejects.toMatchObject({
 			publicCode: 'RESOURCE_NOT_FOUND',
 		});
-		expect(findCursor.mock.calls[0][0]).toMatchObject({
+		expect(findCursor.mock.calls[0]?.[0]).toMatchObject({
 			where: { organizationId, id: branchId },
 		});
 		expect(events).not.toHaveBeenCalled();
