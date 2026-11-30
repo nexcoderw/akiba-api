@@ -34,6 +34,7 @@ export interface EnvironmentVariables {
 	readonly PLATFORM_AUTH_SINGLE_INSTANCE: boolean;
 	readonly PLATFORM_AUTH_EMAIL_OTP_ENABLED: boolean;
 	readonly OWNER_AUTH_EMAIL_OTP_ENABLED: boolean;
+	readonly ORGANIZATION_ROLES_WRITES_ENABLED: boolean;
 	readonly PLATFORM_MFA_MANAGEMENT_ENABLED: boolean;
 	readonly ORGANIZATION_PORTAL_ORIGIN: string | null;
 	readonly ORGANIZATION_PORTAL_BASE_DOMAIN: string | null;
