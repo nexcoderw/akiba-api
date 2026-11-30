@@ -338,8 +338,8 @@ function createSession(): SessionRecord {
 	return {
 		id: 'fictional-platform-session',
 		createdAt: new Date(now - 60_000),
-		expiresAt: new Date(now + 3_600_000),
-		idleExpiresAt: new Date(now + 1_800_000),
+		expiresAt: new Date(now + 28_800_000),
+		idleExpiresAt: new Date(now + 3_600_000),
 		revokedAt: null,
 		mfaVerifiedAt: new Date(now - 60_000),
 		authenticationMethod: 'totp',
