@@ -32,6 +32,8 @@ import { OfflineDatabaseModule } from '../fixtures/offline-database.module.js';
 
 const A = '11111111-1111-4111-8111-111111111111';
 const B = '22222222-2222-4222-8222-222222222222';
+const ROLE_A = '12121212-1212-4212-8212-121212121212';
+const ROLE_B = '23232323-2323-4323-8323-232323232323';
 const USER = '33333333-3333-4333-8333-333333333333';
 const SESSION = '44444444-4444-4444-8444-444444444444';
 const MEMBERSHIP = '55555555-5555-4555-8555-555555555555';
@@ -105,6 +107,8 @@ describe('tenant security boundary (offline adapters, real guards and services)'
 	let multiple: boolean;
 	let removedAfterAuthentication: boolean;
 	let systemOwner: boolean;
+	let rolesEntitled: boolean;
+	let runtimeConfig: ConfigService;
 	let failNextRead: boolean;
 	let inactiveMemberships: Set<string>;
 	const observedScopes: string[] = [];
@@ -155,7 +159,14 @@ describe('tenant security boundary (offline adapters, real guards and services)'
 		let scope: unknown;
 		const client = {
 			$queryRaw: (sql: TemplateStringsArray, value: unknown): Promise<unknown[]> => {
-				if (sql.join('').includes('app.current_organization_id')) scope = value;
+				const query = sql.join('');
+				if (query.includes('app.current_organization_id')) scope = value;
+				if (query.includes('organization_subscription_assignments') && rolesEntitled)
+					return Promise.resolve([
+						{ expiresAt: null, featureKeys: ['organization.roles_management'] },
+					]);
+				if (query.includes('organizations') && query.includes('FOR UPDATE'))
+					return Promise.resolve([{ id: scope }]);
 				return Promise.resolve([]);
 			},
 			platformAdminSession: {
@@ -184,6 +195,21 @@ describe('tenant security boundary (offline adapters, real guards and services)'
 					);
 				},
 				updateMany: () => Promise.resolve({ count: 1 }),
+			},
+			organizationRole: {
+				findMany: (args: { where: { organizationId: string } }) => {
+					if (args.where.organizationId !== scope) throw new Error('Unscoped role read.');
+					return Promise.resolve([roleRow(scope === A ? ROLE_A : ROLE_B)]);
+				},
+				findFirst: (args: {
+					where: { organizationId: string; id: string; isSystem?: boolean };
+				}) => {
+					if (args.where.organizationId !== scope) throw new Error('Unscoped role lookup.');
+					const id = scope === A ? ROLE_A : ROLE_B;
+					return Promise.resolve(
+						args.where.id === id && args.where.isSystem !== false ? roleRow(id) : null,
+					);
+				},
 			},
 			organizationMembership: {
 				findFirst: async (args: {
@@ -243,8 +269,26 @@ describe('tenant security boundary (offline adapters, real guards and services)'
 		return operation(client);
 	}
 
+	function roleRow(id: string) {
+		return {
+			id,
+			key: 'owner',
+			name: 'Protected Owner',
+			description: null,
+			isSystem: true,
+			isActive: true,
+			authorizationVersion: 1,
+			permissions: [],
+			memberships: [],
+		};
+	}
+
+	function roleCookies(): string {
+		return `akiba-owner-session=${sealOwnerSession(TOKEN, A_ORIGIN, KEY)}; akiba-owner-csrf=${TOKEN}`;
+	}
+
 	beforeAll(async () => {
-		const config = new ConfigService({
+		runtimeConfig = new ConfigService({
 			...validateEnvironment({ NODE_ENV: 'test' }),
 			API_PUBLIC_ORIGIN: 'https://api.akiba.com',
 			CORS_ORIGINS: [A_ORIGIN, B_ORIGIN, 'http://localhost:4000'],
@@ -259,14 +303,17 @@ describe('tenant security boundary (offline adapters, real guards and services)'
 			.overrideModule(DatabaseIntegrationModule)
 			.useModule(OfflineDatabaseModule)
 			.overrideProvider(ConfigService)
-			.useValue(config)
+			.useValue(runtimeConfig)
 			.overrideProvider(PrismaService)
 			.useValue({ $transaction: transaction })
 			.compile();
 		tokens = module.get(OwnerTokenService);
 		tenant = module.get(TenantAuthorizationService);
 		app = module.createNestApplication<NestExpressApplication>({ bodyParser: false });
-		configureApplication(app, { CORS_ORIGINS: [A_ORIGIN, B_ORIGIN], SWAGGER_ENABLED: false });
+		configureApplication(app, {
+			CORS_ORIGINS: [A_ORIGIN, B_ORIGIN, 'http://localhost:4001'],
+			SWAGGER_ENABLED: false,
+		});
 		await app.init();
 	});
 	afterAll(async () => {
@@ -286,6 +333,8 @@ describe('tenant security boundary (offline adapters, real guards and services)'
 		multiple = false;
 		removedAfterAuthentication = false;
 		systemOwner = true;
+		rolesEntitled = false;
+		runtimeConfig.set('ORGANIZATION_ROLES_WRITES_ENABLED', false);
 		failNextRead = false;
 		inactiveMemberships = new Set();
 		observedScopes.length = 0;
@@ -300,6 +349,71 @@ describe('tenant security boundary (offline adapters, real guards and services)'
 			.set('Origin', origin)
 			.set('Cookie', `akiba-owner-session=${sealOwnerSession(token, cookieOrigin, KEY)}`);
 	}
+
+	it('checks role entitlement and live grants before listing role names', async () => {
+		const list = () =>
+			request(app.getHttpServer())
+				.get('/api/v1/owner/organizations/roles')
+				.set('Host', 'api.akiba.com')
+				.set('Origin', A_ORIGIN)
+				.set('Cookie', roleCookies());
+		const locked = await list().expect(403);
+		expect(locked.body).toMatchObject({ code: 'ORGANIZATION_ROLES_NOT_ENTITLED' });
+		rolesEntitled = true;
+		const entitled = await list().expect(200);
+		expect(entitled.body).toMatchObject({
+			writesEnabled: false,
+			roles: [{ id: ROLE_A, editable: false }],
+		});
+		systemOwner = false;
+		await list().expect(403);
+	});
+
+	it('uses the session binding on the fixed local organization origin', async () => {
+		const origin = 'http://localhost:4001';
+		rolesEntitled = true;
+		runtimeConfig.set('CORS_ORIGINS', [A_ORIGIN, B_ORIGIN, origin]);
+		runtimeConfig.set('ORGANIZATION_PORTAL_ORIGIN', origin);
+		try {
+			const response = await request(app.getHttpServer())
+				.get('/api/v1/owner/organizations/roles')
+				.set('Host', 'api.akiba.com')
+				.set('Origin', origin)
+				.set('Cookie', `akiba-owner-session=${sealOwnerSession(TOKEN, origin, KEY)}`)
+				.expect(200);
+			expect(response.body).toMatchObject({ roles: [{ id: ROLE_A }] });
+		} finally {
+			runtimeConfig.set('ORGANIZATION_PORTAL_ORIGIN', null);
+			runtimeConfig.set('CORS_ORIGINS', [A_ORIGIN, B_ORIGIN, 'http://localhost:4000']);
+		}
+	});
+
+	it('rejects cross-tenant role lookups even on an entitled plan', async () => {
+		rolesEntitled = true;
+		await request(app.getHttpServer())
+			.get('/api/v1/owner/organizations/roles')
+			.query({ roleId: ROLE_B })
+			.set('Host', 'api.akiba.com')
+			.set('Origin', A_ORIGIN)
+			.set('Cookie', roleCookies())
+			.expect(404);
+	});
+
+	it('keeps role writes off by default and protects the owner even after enabling them', async () => {
+		rolesEntitled = true;
+		const disable = () =>
+			request(app.getHttpServer())
+				.post(`/api/v1/owner/organizations/roles/${ROLE_A}/disable`)
+				.set('Host', 'api.akiba.com')
+				.set('Origin', A_ORIGIN)
+				.set('Cookie', roleCookies())
+				.set('x-owner-csrf-token', TOKEN)
+				.send({ expectedVersion: 1 });
+		const off = await disable().expect(503);
+		expect(off.body).toMatchObject({ code: 'ORGANIZATION_ROLE_WRITES_UNAVAILABLE' });
+		runtimeConfig.set('ORGANIZATION_ROLES_WRITES_ENABLED', true);
+		await disable().expect(404);
+	});
 
 	it('denies password-only operational sessions before tenant persistence', async () => {
 		assurance = 'AAL1';

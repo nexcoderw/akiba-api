@@ -56,6 +56,17 @@ describe('organization authorization', () => {
 		);
 	});
 
+	it('pauses custom grants on downgrade while retaining the protected owner’s access', () => {
+		const custom = role('custom.reader', false, true, [ORGANIZATION_PERMISSION.membersRead]);
+		expect(effectiveOrganizationPermissions([custom], false).size).toBe(0);
+		expect(effectiveOrganizationPermissions([custom], true)).toEqual(
+			new Set([ORGANIZATION_PERMISSION.membersRead]),
+		);
+		expect(
+			effectiveOrganizationPermissions([custom, role('owner', true, true, [])], false),
+		).toEqual(new Set(Object.values(ORGANIZATION_PERMISSION)));
+	});
+
 	it('rechecks the current session and selected membership on every evaluation', async () => {
 		const session = jest.fn<(args: unknown) => Promise<unknown>>().mockResolvedValue({
 			authenticatedAt: new Date('2026-01-01'),
@@ -67,6 +78,12 @@ describe('organization authorization', () => {
 			roles: [role('custom.reader', false, true, [ORGANIZATION_PERMISSION.membersRead])],
 		});
 		const transaction = {
+			$queryRaw: jest
+				.fn<() => Promise<unknown>>()
+				.mockResolvedValueOnce([
+					{ expiresAt: null, featureKeys: ['organization.roles_management'] },
+				])
+				.mockResolvedValue([]),
 			ownerSession: { findFirst: session },
 			organizationMembership: { findFirst: membership },
 		};
@@ -81,6 +98,7 @@ describe('organization authorization', () => {
 				ORGANIZATION_PERMISSION.membersRead,
 			),
 		).toBe(true);
+		await expect(service.effectiveInTransaction(client, context)).resolves.toEqual(new Set());
 		membership.mockResolvedValue({ roles: [role('owner', true, true, [])] });
 		const ownerGrants = await service.effectiveInTransaction(client, context);
 		expect(ownerGrants.has(ORGANIZATION_PERMISSION.membersRead)).toBe(true);
@@ -89,7 +107,7 @@ describe('organization authorization', () => {
 		await expect(service.effectiveInTransaction(client, context)).rejects.toMatchObject({
 			publicCode: 'ORGANIZATION_ACCESS_DENIED',
 		});
-		expect(session).toHaveBeenCalledTimes(3);
+		expect(session).toHaveBeenCalledTimes(4);
 		expect(membership.mock.calls[0]?.[0]).toMatchObject({
 			where: {
 				organizationId: A,

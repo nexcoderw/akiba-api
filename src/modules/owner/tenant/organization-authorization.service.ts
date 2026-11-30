@@ -9,8 +9,13 @@ import {
 
 import { ApiProblemException } from '../../../common/errors/api-problem.exception.js';
 import {
+	organizationFeatureKeys,
+	ROLES_MANAGEMENT_FEATURE,
+} from '../../subscriptions/subscription-entitlements.js';
+import {
 	effectiveOrganizationPermissions,
 	isOrganizationPermission,
+	isProtectedOrganizationOwner,
 	type OrganizationPermission,
 } from './organization-permission.constants.js';
 import { TenantAuthorizationService } from './tenant-authorization.service.js';
@@ -71,6 +76,7 @@ export class OrganizationAuthorizationService {
 	async effectiveInTransaction(
 		transaction: Prisma.TransactionClient,
 		context: TenantSecurityContext,
+		rolesEntitled?: boolean,
 	): Promise<ReadonlySet<OrganizationPermission>> {
 		this.access.assert(context);
 		const now = new Date();
@@ -136,6 +142,27 @@ export class OrganizationAuthorizationService {
 			},
 		});
 		if (membership === null) throw new ApiProblemException('ORGANIZATION_ACCESS_DENIED');
-		return effectiveOrganizationPermissions(membership.roles);
+		const hasOwner = membership.roles.some(({ organizationRole }) =>
+			isProtectedOrganizationOwner(organizationRole),
+		);
+		const hasCustom = membership.roles.some(
+			({ organizationRole }) => organizationRole.isActive && !organizationRole.isSystem,
+		);
+		const enabled =
+			!hasOwner &&
+			hasCustom &&
+			(rolesEntitled ?? (await this.hasRolesEntitlement(transaction, context, now)));
+		return effectiveOrganizationPermissions(membership.roles, enabled);
+	}
+
+	async hasRolesEntitlement(
+		transaction: Prisma.TransactionClient,
+		context: TenantSecurityContext,
+		now = new Date(),
+	): Promise<boolean> {
+		this.access.assert(context);
+		return (await organizationFeatureKeys(transaction, context.organizationId, now)).includes(
+			ROLES_MANAGEMENT_FEATURE,
+		);
 	}
 }

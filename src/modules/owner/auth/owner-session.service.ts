@@ -118,7 +118,14 @@ export class OwnerSessionService {
 								some: {
 									organizationRole: {
 										isActive: true,
-										...(proof === undefined ? {} : { isSystem: true, key: 'owner' }),
+										...(proof === undefined
+											? {}
+											: {
+													OR: [
+														{ isSystem: true, key: 'owner' },
+														{ isSystem: false, key: { startsWith: 'custom.' } },
+													],
+												}),
 									},
 								},
 							},

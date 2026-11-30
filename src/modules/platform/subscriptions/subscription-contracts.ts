@@ -90,6 +90,37 @@ export class AssignSubscriptionDto {
 	@IsISO8601({ strict: true })
 	@Matches(timestamp)
 	expiresAt?: string;
+
+	@ApiPropertyOptional({ description: 'Confirmation from the subscription impact preview' })
+	@IsOptional()
+	@IsString()
+	@Matches(/^[a-f0-9]{64}$/u)
+	confirmationToken?: string;
+}
+
+export class SubscriptionImpactMemberDto {
+	@ApiProperty()
+	name!: string;
+
+	@ApiProperty({ type: [String] })
+	capabilityKeys!: string[];
+}
+
+export class SubscriptionImpactDto {
+	@ApiProperty()
+	endsAtExpiry!: boolean;
+
+	@ApiProperty()
+	memberCount!: number;
+
+	@ApiProperty({ type: [String] })
+	capabilities!: string[];
+
+	@ApiProperty({ type: [SubscriptionImpactMemberDto] })
+	teammates!: SubscriptionImpactMemberDto[];
+
+	@ApiProperty({ type: String, nullable: true })
+	confirmationToken!: string | null;
 }
 
 export class SubscriptionFeatureDto {

@@ -115,11 +115,12 @@ describe('owner login assurance boundary with the real session service', () => {
 
 	it.each([
 		{ eligible: true, validPassword: true },
+		{ eligible: true, validPassword: true, custom: true },
 		{ eligible: false, validPassword: false },
 		{ eligible: true, validPassword: false },
 	])(
 		'does not issue a session at password verification: %j',
-		async ({ eligible, validPassword }) => {
+		async ({ eligible, validPassword, custom }) => {
 			verifyPassword.mockResolvedValue(validPassword);
 			findUnique.mockResolvedValue(
 				eligible
@@ -141,7 +142,15 @@ describe('owner login assurance boundary with the real session service', () => {
 									id: 'membership',
 									organizationId: 'organization',
 									organization: { status: 'ACTIVE' },
-									roles: [{ organizationRole: { key: 'owner', isSystem: true, isActive: true } }],
+									roles: [
+										{
+											organizationRole: {
+												key: custom ? 'custom.reader' : 'owner',
+												isSystem: !custom,
+												isActive: true,
+											},
+										},
+									],
 								},
 							],
 						}

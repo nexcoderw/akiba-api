@@ -558,6 +558,11 @@ export function validateEnvironment(input: Record<string, unknown>): Environment
 		PLATFORM_AUTH_SINGLE_INSTANCE: singleInstance,
 		PLATFORM_AUTH_EMAIL_OTP_ENABLED: emailOtpEnabled,
 		OWNER_AUTH_EMAIL_OTP_ENABLED: ownerEmailOtpEnabled,
+		ORGANIZATION_ROLES_WRITES_ENABLED: parseBoolean(
+			input.ORGANIZATION_ROLES_WRITES_ENABLED,
+			'ORGANIZATION_ROLES_WRITES_ENABLED',
+			false,
+		),
 		PLATFORM_MFA_MANAGEMENT_ENABLED: mfaManagementEnabled,
 		ORGANIZATION_PORTAL_ORIGIN: organizationPortalPolicy.fixedOrigin,
 		ORGANIZATION_PORTAL_BASE_DOMAIN: organizationPortalPolicy.baseDomain,

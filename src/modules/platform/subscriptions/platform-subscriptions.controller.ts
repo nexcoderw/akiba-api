@@ -38,6 +38,7 @@ import {
 	CreateSubscriptionVersionDto,
 	SubscriptionCatalogDto,
 	SubscriptionHistoryDto,
+	SubscriptionImpactDto,
 	SubscriptionRevisionDto,
 	SubscriptionVersionDto,
 	UpdateSubscriptionDraftDto,
@@ -130,6 +131,20 @@ export class PlatformSubscriptionsController {
 	@ApiOkResponse({ type: SubscriptionHistoryDto })
 	history(@Param('id', new ParseUUIDPipe()) id: string, @Query('page') page: unknown) {
 		return this.subscriptions.history(id, pageNumber(page));
+	}
+
+	@Post('organizations/:id/impact')
+	@Header('Cache-Control', 'no-store')
+	@HttpCode(200)
+	@RequirePlatformCsrf()
+	@RequirePlatformPermissions(PLATFORM_PERMISSION.subscriptionsManage)
+	@ApiOperation({ summary: 'Preview teammate access affected by a plan change or expiry' })
+	@ApiOkResponse({ type: SubscriptionImpactDto })
+	previewAssignment(
+		@Param('id', new ParseUUIDPipe()) id: string,
+		@Body() input: AssignSubscriptionDto,
+	) {
+		return this.subscriptions.previewAssignment(id, input);
 	}
 
 	@Post('organizations/:id')
