@@ -113,8 +113,8 @@ export function organizationSessionFixture(
 	return {
 		id: '22222222-2222-4222-8222-222222222222',
 		createdAt: new Date(now - 60_000),
-		expiresAt: new Date(now + 3_600_000),
-		idleExpiresAt: new Date(now + 1_800_000),
+		expiresAt: new Date(now + 28_800_000),
+		idleExpiresAt: new Date(now + 3_600_000),
 		revokedAt: null,
 		mfaVerifiedAt: new Date(now - 60_000),
 		authenticationMethod: 'totp',
