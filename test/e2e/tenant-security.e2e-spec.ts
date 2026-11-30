@@ -399,6 +399,45 @@ describe('tenant security boundary (offline adapters, real guards and services)'
 			.expect(404);
 	});
 
+	it('reads one entitled role and keeps direct lookups tenant-scoped', async () => {
+		const read = (id: string) =>
+			request(app.getHttpServer())
+				.get(`/api/v1/owner/organizations/roles/${id}`)
+				.set('Host', 'api.akiba.com')
+				.set('Origin', A_ORIGIN)
+				.set('Cookie', roleCookies());
+		await read(ROLE_A).expect(403);
+		rolesEntitled = true;
+		const response = await read(ROLE_A).expect(200);
+		expect(response.body).toMatchObject({ id: ROLE_A, isSystem: true, editable: false });
+		await read(ROLE_B).expect(404);
+	});
+
+	it('accepts metadata-only create requests and protects role mutations', async () => {
+		rolesEntitled = true;
+		const base = '/api/v1/owner/organizations/roles';
+		const api = () => request(app.getHttpServer());
+		const fromOwner = (call: request.Test) =>
+			call.set('Host', 'api.akiba.com').set('Origin', A_ORIGIN).set('Cookie', roleCookies());
+		const create = await fromOwner(api().post(base))
+			.set('x-owner-csrf-token', TOKEN)
+			.send({ name: 'Team lead', key: 'custom.team-lead' })
+			.expect(503);
+		expect(create.body).toMatchObject({ code: 'ORGANIZATION_ROLE_WRITES_UNAVAILABLE' });
+		runtimeConfig.set('ORGANIZATION_ROLES_WRITES_ENABLED', true);
+		await fromOwner(api().patch(`${base}/${ROLE_A}`))
+			.set('x-owner-csrf-token', TOKEN)
+			.send({ expectedVersion: 1, name: 'Renamed', description: null })
+			.expect(404);
+		await fromOwner(api().delete(`${base}/${ROLE_A}`))
+			.send({ expectedVersion: 1 })
+			.expect(403);
+		await fromOwner(api().delete(`${base}/${ROLE_A}`))
+			.set('x-owner-csrf-token', TOKEN)
+			.send({ expectedVersion: 1 })
+			.expect(404);
+	});
+
 	it('keeps role writes off by default and protects the owner even after enabling them', async () => {
 		rolesEntitled = true;
 		const disable = () =>
