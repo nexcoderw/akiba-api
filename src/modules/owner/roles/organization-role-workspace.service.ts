@@ -74,7 +74,7 @@ export class OrganizationRoleWorkspaceService {
 				})),
 				membersNext: members.length > PAGE_SIZE ? (members[PAGE_SIZE - 1]?.id ?? null) : null,
 				delegableKeys: [...grants].filter((key) => !OWNER_ONLY_ORGANIZATION_PERMISSIONS.has(key)),
-				canCreate: writesEnabled && grants.has(ORGANIZATION_PERMISSION.rolesCreate),
+				canCreate: grants.has(ORGANIZATION_PERMISSION.rolesCreate),
 				writesEnabled,
 			};
 		});
