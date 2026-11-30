@@ -58,6 +58,10 @@ jobs:
             echo "::error title=Incompatible Akiba database revision::akiba-db-revision.txt must point to a reviewed akiba-db commit containing the platform subscriptions migration."
             exit 1
           fi
+          if [[ ! -f db/prisma/migrations/20261130100000_organization_plan_features/migration.sql ]]; then
+            echo "::error title=Incompatible Akiba database revision::akiba-db-revision.txt must contain the reviewed organization plan features migration."
+            exit 1
+          fi
 
       - name: Set up Node.js
         uses: actions/setup-node@v4

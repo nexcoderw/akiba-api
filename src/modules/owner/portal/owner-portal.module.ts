@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 
 import { OwnerAuthModule } from '../auth/owner-auth.module.js';
+import { OrganizationFeaturesController } from '../features/organization-features.controller.js';
+import { OrganizationFeaturesService } from '../features/organization-features.service.js';
 import { OrganizationRolesController } from '../roles/organization-roles.controller.js';
 import { OrganizationRoleWorkspaceService } from '../roles/organization-role-workspace.service.js';
 import { TenantSecurityModule } from '../tenant/tenant-security.module.js';
@@ -10,7 +12,16 @@ import { OwnerPortalController } from './owner-portal.controller.js';
 
 @Module({
 	imports: [OwnerAuthModule, TenantSecurityModule],
-	controllers: [OwnerPortalController, OwnerEntitlementsController, OrganizationRolesController],
-	providers: [OwnerEntitlementsService, OrganizationRoleWorkspaceService],
+	controllers: [
+		OwnerPortalController,
+		OwnerEntitlementsController,
+		OrganizationRolesController,
+		OrganizationFeaturesController,
+	],
+	providers: [
+		OwnerEntitlementsService,
+		OrganizationRoleWorkspaceService,
+		OrganizationFeaturesService,
+	],
 })
 export class OwnerPortalModule {}

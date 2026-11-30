@@ -63,7 +63,7 @@ describe('OpenAPI integration', () => {
 		});
 	});
 
-	it('documents error media/schema/headers and excludes retired commercial routes', () => {
+	it('documents error media, schema and headers', () => {
 		const document = createOpenApiDocument(application);
 		const response = document.paths['/platform/auth/session']?.get?.responses['401'];
 		if (response === undefined || !('content' in response)) {
@@ -74,9 +74,23 @@ describe('OpenAPI integration', () => {
 		});
 		expect(response.headers).toHaveProperty('X-Request-Id');
 		expect(document.components?.schemas?.ApiErrorResponseDto).toBeDefined();
-		expect(Object.keys(document.paths).join(' ')).not.toMatch(
-			/membership-plans|payments|members|reminders|reports/u,
+	});
+
+	it('documents organization access reports and excludes retired commercial routes', () => {
+		const { paths } = createOpenApiDocument(application);
+		const reportPath = '/owner/organizations/reports/access';
+		const report = paths[reportPath]?.get;
+
+		expect(report?.security).toEqual([{ 'owner-session': [] }]);
+		for (const status of ['200', '401', '403']) {
+			expect(report?.responses[status]).toBeDefined();
+		}
+
+		const retiredRoute = /\/(?:membership-plans|payments|members|reminders|reports)(?:\/|$)/u;
+		const retiredPaths = Object.keys(paths).filter(
+			(path) => path !== reportPath && retiredRoute.test(path),
 		);
+		expect(retiredPaths).toEqual([]);
 	});
 
 	it('documents dashboard cookie authentication, permission, errors, and safe response headers', () => {

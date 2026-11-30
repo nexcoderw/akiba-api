@@ -46,8 +46,12 @@ export class PlatformSessionService {
 		);
 	}
 
-	async authenticate(token: string, now = new Date()): Promise<PlatformPrincipal> {
-		return this.establish(token, now, false);
+	async authenticate(
+		token: string,
+		now = new Date(),
+		recordActivity = true,
+	): Promise<PlatformPrincipal> {
+		return this.establish(token, now, false, recordActivity);
 	}
 
 	async authenticateForMfaManagement(token: string, now = new Date()): Promise<PlatformPrincipal> {
@@ -58,6 +62,7 @@ export class PlatformSessionService {
 		token: string,
 		now: Date,
 		allowRecovery: boolean,
+		recordActivity = true,
 	): Promise<PlatformPrincipal> {
 		const tokenDigest = this.tokens.digest(token);
 		const startedAt = performance.now();
@@ -78,6 +83,7 @@ export class PlatformSessionService {
 					attempt === 0 ? now : new Date(now.getTime() + elapsed),
 					{ maxWait, timeout },
 					allowRecovery,
+					recordActivity,
 				);
 				Object.freeze(principal.roles);
 				Object.freeze(principal.permissions);
@@ -147,6 +153,7 @@ export class PlatformSessionService {
 		now: Date,
 		budget: { readonly maxWait: number; readonly timeout: number },
 		allowRecovery = false,
+		recordActivity = true,
 	): Promise<PlatformPrincipal> {
 		const principal = await this.prisma.$transaction(
 			async (transaction): Promise<PlatformPrincipal | null> => {
@@ -241,7 +248,10 @@ export class PlatformSessionService {
 				// Coalesce activity writes, not authorization reads. Every request checks live state.
 				// This may shorten the idle window by at most 30 seconds; it never extends expiry.
 				const refreshInterval = Math.min(30_000, this.idleLifetimeMilliseconds / 10);
-				if (idleExpiresAt.getTime() - session.idleExpiresAt.getTime() >= refreshInterval) {
+				if (
+					recordActivity &&
+					idleExpiresAt.getTime() - session.idleExpiresAt.getTime() >= refreshInterval
+				) {
 					const refreshed = await transaction.platformAdminSession.updateMany({
 						where: {
 							id: session.id,
