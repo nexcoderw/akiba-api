@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import {
 	ArrayMaxSize,
 	ArrayUnique,
@@ -24,7 +24,9 @@ export class RolePermissionsDto {
 	permissionKeys!: string[];
 }
 
-export class CreateOrganizationRoleDto extends RolePermissionsDto {
+export class CreateOrganizationRoleDto extends PartialType(RolePermissionsDto, {
+	skipNullProperties: false,
+}) {
 	@ApiProperty({ maxLength: 63, example: 'custom.team-lead' })
 	@IsString()
 	@Length(1, 63)
@@ -49,6 +51,19 @@ export class RoleVersionDto {
 	@Min(1)
 	@Max(2_147_483_646)
 	expectedVersion!: number;
+}
+
+export class UpdateOrganizationRoleDto extends RoleVersionDto {
+	@ApiProperty({ minLength: 1, maxLength: 120 })
+	@IsString()
+	@Length(1, 120)
+	name!: string;
+
+	@ApiPropertyOptional({ type: String, maxLength: 500, nullable: true })
+	@IsOptional()
+	@IsString()
+	@Length(1, 500)
+	description?: string | null;
 }
 
 export class UpdateRolePermissionsDto extends RolePermissionsDto {
