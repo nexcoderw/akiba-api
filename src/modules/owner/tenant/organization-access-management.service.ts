@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
 	OrganizationMembershipStatus,
 	type Prisma,
@@ -8,6 +9,7 @@ import {
 
 import { ApiProblemException } from '../../../common/errors/api-problem.exception.js';
 import { databaseErrorCode } from '../../../common/errors/database-error-code.js';
+import type { EnvironmentVariables } from '../../../config/environment.types.js';
 import {
 	OWNER_ONLY_ORGANIZATION_PERMISSIONS,
 	ORGANIZATION_PERMISSION,
@@ -41,13 +43,14 @@ type AuditAction =
 	| 'membership_reactivated'
 	| 'membership_revoked';
 
-/** Internal-only workflows. No controller exposes role or membership writes. */
+/** Audited workflows for live tenant role and membership changes. */
 @Injectable()
 export class OrganizationAccessManagementService {
 	constructor(
 		private readonly access: TenantAuthorizationService,
 		private readonly authorization: OrganizationAuthorizationService,
 		private readonly transactions: TenantTransactionService,
+		private readonly config: ConfigService<EnvironmentVariables, true>,
 	) {}
 
 	private async run<T>(
@@ -69,8 +72,23 @@ export class OrganizationAccessManagementService {
 				WHERE id = ${context.organizationId}::uuid AND status = 'active' FOR UPDATE
 			`;
 					if (organization.length !== 1) throw new ApiProblemException('ORGANIZATION_UNAVAILABLE');
-					const grants = await this.authorization.effectiveInTransaction(transaction, context);
+					const rolesEntitled =
+						permission === ORGANIZATION_PERMISSION.membersManage
+							? undefined
+							: await this.authorization.hasRolesEntitlement(transaction, context);
+					const grants = await this.authorization.effectiveInTransaction(
+						transaction,
+						context,
+						rolesEntitled,
+					);
 					if (!grants.has(permission)) throw new ApiProblemException('ORGANIZATION_ACCESS_DENIED');
+					if (rolesEntitled === false)
+						throw new ApiProblemException('ORGANIZATION_ROLES_NOT_ENTITLED');
+					if (
+						rolesEntitled === true &&
+						!this.config.get('ORGANIZATION_ROLES_WRITES_ENABLED', { infer: true })
+					)
+						throw new ApiProblemException('ORGANIZATION_ROLE_WRITES_UNAVAILABLE');
 					return operation(transaction, grants);
 				},
 				{ maxWait: 5000, timeout: 10000 },
@@ -330,10 +348,15 @@ export class OrganizationAccessManagementService {
 				},
 				select: {
 					id: true,
+					memberships: {
+						where: { organizationMembershipId: context.membershipId },
+						select: { organizationMembershipId: true },
+					},
 					permissions: { select: { organizationPermission: { select: { key: true } } } },
 				},
 			});
 			if (role === null) throw new ApiProblemException('RESOURCE_NOT_FOUND');
+			if (role.memberships.length > 0) throw new ApiProblemException('ORGANIZATION_ACCESS_DENIED');
 			for (const mapping of role.permissions)
 				if (!grants.has(mapping.organizationPermission.key as OrganizationPermission)) {
 					throw new ApiProblemException('ORGANIZATION_ACCESS_DENIED');
@@ -365,11 +388,13 @@ export class OrganizationAccessManagementService {
 		input: Readonly<{
 			membershipId: string;
 			roleId: string;
+			expectedRoleVersion: number;
 			expectedMembershipVersion: number;
 			assign: boolean;
 		}>,
 	): Promise<void> {
 		this.assertVersion(input.expectedMembershipVersion);
+		this.assertVersion(input.expectedRoleVersion);
 		const membershipWhere = this.access.resourceWhere(context, input.membershipId);
 		const roleWhere = this.access.resourceWhere(context, input.roleId);
 		if (input.membershipId === context.membershipId)
@@ -380,6 +405,12 @@ export class OrganizationAccessManagementService {
 					...membershipWhere,
 					authorizationVersion: input.expectedMembershipVersion,
 					status: OrganizationMembershipStatus.ACTIVE,
+					user: {
+						status: UserStatus.ACTIVE,
+						emailVerifiedAt: { not: null },
+						platformStaff: null,
+						passwordCredential: { is: { disabledAt: null } },
+					},
 				},
 				select: {
 					id: true,
@@ -396,6 +427,7 @@ export class OrganizationAccessManagementService {
 					...roleWhere,
 					isSystem: false,
 					isActive: true,
+					authorizationVersion: input.expectedRoleVersion,
 				},
 				select: {
 					id: true,
