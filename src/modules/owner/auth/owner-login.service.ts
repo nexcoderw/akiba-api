@@ -21,6 +21,7 @@ import { OwnerEmailOtpService } from './owner-email-otp.service.js';
 import { OwnerLoginAttemptService } from './owner-login-attempt.service.js';
 import { OwnerSessionService } from './owner-session.service.js';
 import { PlatformPasswordService } from '../../platform/auth/platform-password.service.js';
+import { isProtectedOrganizationOwner } from '../tenant/organization-permission.constants.js';
 
 export interface OwnerLoginSuccess extends OwnerAuthenticatedResponseDto {
 	readonly sessionToken: string;
@@ -62,20 +63,22 @@ export class OwnerLoginService {
 			input.password,
 			identity?.passwordCredential?.normalization ?? 'raw',
 		);
-		const ownerMemberships =
+		const memberships =
 			identity?.organizationMemberships.filter((membership) =>
 				membership.roles.some(
 					({ organizationRole }) =>
-						organizationRole.key === 'owner' &&
-						organizationRole.isSystem &&
-						organizationRole.isActive,
+						isProtectedOrganizationOwner(organizationRole) ||
+						(membership.organization.status === OrganizationStatus.ACTIVE &&
+							organizationRole.isActive &&
+							!organizationRole.isSystem &&
+							organizationRole.key.startsWith('custom.')),
 				),
 			) ?? [];
-		const activeMemberships = ownerMemberships.filter(
+		const activeMemberships = memberships.filter(
 			({ organization }) => organization.status === OrganizationStatus.ACTIVE,
 		);
 		const membership = activeMemberships.length === 1 ? activeMemberships[0] : undefined;
-		if (identity === null || ownerMemberships.length === 0) {
+		if (identity === null || memberships.length === 0) {
 			throw new ApiProblemException('OWNER_ACCOUNT_NOT_FOUND');
 		}
 		if (
