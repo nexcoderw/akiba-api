@@ -256,8 +256,7 @@ describe('tenant security boundary (offline adapters, real guards and services)'
 					if (args.where.organizationId !== scope) throw new Error('Unscoped role update.');
 					if (
 						scope !== A ||
-						!customRole ||
-						customRole.id !== args.where.id ||
+						customRole?.id !== args.where.id ||
 						customRole.authorizationVersion !== args.where.authorizationVersion
 					)
 						return Promise.resolve({ count: 0 });
