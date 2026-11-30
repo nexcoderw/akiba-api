@@ -52,6 +52,7 @@ describe('internal organization access management', () => {
 		}),
 	};
 	const authorization = {
+		hasRolesEntitlement: jest.fn<() => Promise<boolean>>().mockResolvedValue(true),
 		effectiveInTransaction: jest.fn<() => Promise<ReadonlySet<string>>>().mockResolvedValue(grants),
 	};
 	const run = jest
@@ -69,6 +70,9 @@ describe('internal organization access management', () => {
 			typeof OrganizationAccessManagementService
 		>[1],
 		{ run } as unknown as ConstructorParameters<typeof OrganizationAccessManagementService>[2],
+		{ get: () => true } as unknown as ConstructorParameters<
+			typeof OrganizationAccessManagementService
+		>[3],
 	);
 
 	beforeEach(() => jest.clearAllMocks());
@@ -86,6 +90,19 @@ describe('internal organization access management', () => {
 			maxWait: 5000,
 			timeout: 10000,
 		});
+	});
+
+	it('denies role writes on a plan without role management, even for the protected owner', async () => {
+		authorization.hasRolesEntitlement.mockResolvedValueOnce(false);
+		await expect(
+			service.createCustomRole(context, {
+				key: 'custom.reader',
+				name: 'Reader',
+				permissionKeys: [ORGANIZATION_PERMISSION.membersRead],
+			}),
+		).rejects.toMatchObject({ publicCode: 'ORGANIZATION_ROLES_NOT_ENTITLED' });
+		expect(roleCreate).not.toHaveBeenCalled();
+		expect(auditCreate).not.toHaveBeenCalled();
 	});
 
 	it('writes scoped role, permission mapping and actor audit in one transaction', async () => {
@@ -117,6 +134,7 @@ describe('internal organization access management', () => {
 				membershipId: MEMBERSHIP,
 				roleId: '66666666-6666-4666-8666-666666666666',
 				expectedMembershipVersion: 1,
+				expectedRoleVersion: 1,
 				assign: true,
 			}),
 		).rejects.toMatchObject({ publicCode: 'ORGANIZATION_ACCESS_DENIED' });
