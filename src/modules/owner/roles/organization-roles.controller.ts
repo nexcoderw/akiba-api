@@ -1,6 +1,7 @@
 import {
 	Body,
 	Controller,
+	Delete,
 	Get,
 	Header,
 	HttpCode,
@@ -33,10 +34,12 @@ import { OrganizationTenantGuard } from '../tenant/organization-tenant.guard.js'
 import { TenantAuthorizationService } from '../tenant/tenant-authorization.service.js';
 import {
 	CreateOrganizationRoleDto,
+	OrganizationRoleDto,
 	RoleAssignmentDto,
 	RoleVersionDto,
 	RoleWorkspaceDto,
 	RoleWorkspaceQuery,
+	UpdateOrganizationRoleDto,
 	UpdateRolePermissionsDto,
 } from './organization-role-contracts.js';
 import { OrganizationRoleWorkspaceService } from './organization-role-workspace.service.js';
@@ -62,6 +65,15 @@ export class OrganizationRolesController {
 		return this.workspace.read(this.tenants.fromRequest(request), query);
 	}
 
+	@Get(':roleId')
+	@Header('Cache-Control', 'no-store')
+	@RequireOrganizationPermission(ORGANIZATION_PERMISSION.rolesRead)
+	@ApiOperation({ summary: 'Read a role in the signed-in organization' })
+	@ApiOkResponse({ type: OrganizationRoleDto })
+	readRole(@Req() request: OwnerRequest, @Param('roleId', new ParseUUIDPipe()) roleId: string) {
+		return this.workspace.readRole(this.tenants.fromRequest(request), roleId);
+	}
+
 	@Post()
 	@HttpCode(204)
 	@Header('Cache-Control', 'no-store')
@@ -73,7 +85,47 @@ export class OrganizationRolesController {
 		@Req() request: OwnerRequest,
 		@Body() input: CreateOrganizationRoleDto,
 	): Promise<void> {
-		await this.roles.createCustomRole(this.tenants.fromRequest(request), input);
+		await this.roles.createCustomRole(this.tenants.fromRequest(request), {
+			key: input.key,
+			name: input.name,
+			description: input.description,
+			permissionKeys: input.permissionKeys ?? [],
+		});
+	}
+
+	@Patch(':roleId')
+	@HttpCode(204)
+	@Header('Cache-Control', 'no-store')
+	@RequireOwnerCsrf()
+	@RequireOrganizationPermission(ORGANIZATION_PERMISSION.rolesUpdate)
+	@ApiOperation({ summary: 'Update a custom role name and description' })
+	@ApiNoContentResponse()
+	updateDetails(
+		@Req() request: OwnerRequest,
+		@Param('roleId', new ParseUUIDPipe()) roleId: string,
+		@Body() input: UpdateOrganizationRoleDto,
+	): Promise<void> {
+		return this.roles.updateCustomRoleDetails(
+			this.tenants.fromRequest(request),
+			roleId,
+			input.expectedVersion,
+			input,
+		);
+	}
+
+	@Delete(':roleId')
+	@HttpCode(204)
+	@Header('Cache-Control', 'no-store')
+	@RequireOwnerCsrf()
+	@RequireOrganizationPermission(ORGANIZATION_PERMISSION.rolesUpdate)
+	@ApiOperation({ summary: 'Remove a custom role from use and retain its audit history' })
+	@ApiNoContentResponse()
+	remove(
+		@Req() request: OwnerRequest,
+		@Param('roleId', new ParseUUIDPipe()) roleId: string,
+		@Body() input: RoleVersionDto,
+	): Promise<void> {
+		return this.disable(request, roleId, input);
 	}
 
 	@Patch(':roleId/permissions')
