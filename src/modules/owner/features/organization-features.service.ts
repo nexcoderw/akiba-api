@@ -75,9 +75,10 @@ export class OrganizationFeaturesService {
 				take: 26,
 				select: branchFields,
 			});
+			const page = rows.slice(0, 25);
 			return {
-				branches: rows.slice(0, 25),
-				next: rows.length > 25 ? rows[24].code : null,
+				branches: page,
+				next: rows.length > page.length ? (page.at(-1)?.code ?? null) : null,
 				canCreate: grants.has(permission.branchesCreate),
 				canArchive: grants.has(permission.branchesArchive),
 			};
@@ -190,7 +191,11 @@ export class OrganizationFeaturesService {
 				orderBy: [{ occurredAt: 'desc' }, { id: 'asc' }],
 				take: 101,
 			});
-			return { events: rows.slice(0, 100), next: rows.length > 100 ? rows[99].id : null };
+			const page = rows.slice(0, 100);
+			return {
+				events: page,
+				next: rows.length > page.length ? (page.at(-1)?.id ?? null) : null,
+			};
 		});
 	}
 }
