@@ -86,7 +86,9 @@ export class OrganizationRolesController {
 		@Body() input: CreateOrganizationRoleDto,
 	): Promise<void> {
 		await this.roles.createCustomRole(this.tenants.fromRequest(request), {
-			...input,
+			key: input.key,
+			name: input.name,
+			description: input.description,
 			permissionKeys: input.permissionKeys ?? [],
 		});
 	}
