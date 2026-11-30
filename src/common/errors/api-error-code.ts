@@ -186,6 +186,16 @@ const core = {
 		title: 'Access denied',
 		detail: 'You do not have access to this operation.',
 	},
+	ORGANIZATION_FEATURE_NOT_ENTITLED: {
+		status: 403,
+		title: 'Feature unavailable',
+		detail: 'The organization’s effective plan does not include this feature.',
+	},
+	ORGANIZATION_BRANCH_CODE_CONFLICT: {
+		status: 409,
+		title: 'Branch code already used',
+		detail: 'Choose a different branch code. Archived branches retain their codes.',
+	},
 	ORGANIZATION_ROLES_NOT_ENTITLED: {
 		status: 403,
 		title: 'Roles & Permissions unavailable',

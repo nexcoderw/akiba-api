@@ -932,9 +932,8 @@ or feature-excluding assignment never falls back to the previous plan. Admin for
 accept Kigali time. The API accepts offset-qualified timestamps and stores UTC instants.
 
 The tenant endpoint `GET /api/v1/owner/organizations/entitlements` derives the organization from the
-verified session and portal origin. It returns feature keys for that tenant only. This first release
-supports manual assignments and the Roles & Permissions entitlement. Payment collection and public
-custom-role workflows are separate releases.
+verified session and portal origin. It returns feature keys for that tenant only. Platform Admin
+can include catalog features in plan drafts and assign published versions manually.
 
 Before API release, deploy the reviewed subscription migration through the database repository's
 guarded workflow and commit its reviewed database revision in `akiba-db-revision.txt`. In
@@ -965,3 +964,23 @@ same role request as an entitled owner, an owner on a plan without the feature, 
 the operation grant, and a member in another organization. Then confirm a plan downgrade pauses
 an assigned grant without deleting the assignment or blocking the Owner, and that an entitlement
 restoration resumes eligible grants.
+
+### Organization plan features
+
+Platform Admin can add Advanced reports, Branches and Audit log exports to a plan draft. Publish
+the draft and assign the published version to an active organization to make its features effective.
+An existing plan version retains its original feature set.
+
+- **Advanced reports** shows membership and active custom-role totals plus the last 30 days of
+  authorization and branch activity. Access requires `organization.reports.read`.
+- **Branches** provides a scoped location directory. Viewing, creating and archiving require
+  separate `organization.branches.*` permissions. Archived entries retain their codes and history.
+- **Audit log exports** exposes 90 days of authorization and branch events with a limit of 100
+  events per page. The organization portal downloads a CSV page using `organization.audit.export`.
+  The export excludes names, email addresses, credentials and raw request data.
+
+The effective plan and live grant are checked on each operation. The database migration must be
+reviewed and applied before deploying this API revision. On approved development data, verify
+feature access with an entitled owner, a member with limited grants, an owner on a plan without
+the feature, and a second entitled organization. Verify an entitlement loss blocks access and
+restoring it retains branch and audit history.
