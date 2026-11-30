@@ -175,7 +175,7 @@ export class RoleWorkspaceDto {
 	@ApiProperty({ type: [String] })
 	delegableKeys!: string[];
 
-	@ApiProperty()
+	@ApiProperty({ description: 'Whether the member has the role creation permission' })
 	canCreate!: boolean;
 
 	@ApiProperty()
