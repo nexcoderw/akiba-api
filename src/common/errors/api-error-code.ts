@@ -186,6 +186,21 @@ const core = {
 		title: 'Access denied',
 		detail: 'You do not have access to this operation.',
 	},
+	ORGANIZATION_ROLES_NOT_ENTITLED: {
+		status: 403,
+		title: 'Roles & Permissions unavailable',
+		detail: 'The organization’s effective plan does not include Roles & Permissions.',
+	},
+	ORGANIZATION_ROLE_WRITES_UNAVAILABLE: {
+		status: 503,
+		title: 'Role changes unavailable',
+		detail: 'Role changes are temporarily unavailable.',
+	},
+	SUBSCRIPTION_DOWNGRADE_REVIEW_REQUIRED: {
+		status: 409,
+		title: 'Review subscription impact',
+		detail: 'Review the current effect on teammate access before saving this assignment.',
+	},
 } as const satisfies Readonly<Record<string, ProblemDefinition>>;
 
 /** Existing reviewed domain codes retain their identifiers with catalog-controlled public text. */
