@@ -13,6 +13,14 @@ export const ORGANIZATION_PERMISSION = Object.freeze({
 export type OrganizationPermission =
 	(typeof ORGANIZATION_PERMISSION)[keyof typeof ORGANIZATION_PERMISSION];
 export const ORGANIZATION_OWNER_ROLE_KEY = 'owner';
+
+export function isProtectedOrganizationOwner(role: {
+	readonly key: string;
+	readonly isSystem: boolean;
+	readonly isActive: boolean;
+}): boolean {
+	return role.isActive && role.isSystem && role.key === ORGANIZATION_OWNER_ROLE_KEY;
+}
 export const OWNER_ONLY_ORGANIZATION_PERMISSIONS: ReadonlySet<OrganizationPermission> = new Set([
 	ORGANIZATION_PERMISSION.rolesSystem,
 ]);
@@ -35,15 +43,16 @@ export function effectiveOrganizationPermissions(
 			}[];
 		};
 	}[],
+	customRolesEnabled = true,
 ): ReadonlySet<OrganizationPermission> {
 	const effective = new Set<OrganizationPermission>();
 	for (const { organizationRole: role } of roles) {
 		if (!role.isActive) continue;
-		if (role.key === ORGANIZATION_OWNER_ROLE_KEY && role.isSystem) {
+		if (isProtectedOrganizationOwner(role)) {
 			for (const permission of Object.values(ORGANIZATION_PERMISSION)) effective.add(permission);
 			continue;
 		}
-		if (role.isSystem) continue;
+		if (role.isSystem || !customRolesEnabled) continue;
 		for (const mapping of role.permissions) {
 			const key = mapping.organizationPermission.key;
 			if (isOrganizationPermission(key) && !OWNER_ONLY_ORGANIZATION_PERMISSIONS.has(key)) {
