@@ -187,7 +187,7 @@ export class OrganizationAccessManagementService {
 		}
 		return this.run(context, ORGANIZATION_PERMISSION.rolesCreate, async (transaction, grants) => {
 			const keys = this.validatedGrants(input.permissionKeys, grants);
-			const permissions = await this.catalog(transaction, keys);
+			const permissions = keys.length ? await this.catalog(transaction, keys) : [];
 			const role = await transaction.organizationRole.create({
 				data: {
 					organizationId: context.organizationId,
