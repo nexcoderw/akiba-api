@@ -177,7 +177,7 @@ describe('PlatformSessionService', () => {
 		const session = createSession([], 'platform.owner', true);
 		sessionFindUnique.mockResolvedValue({
 			...session,
-			expiresAt: new Date('2030-01-01T00:30:35.000Z'),
+			expiresAt: new Date('2030-01-01T01:00:35.000Z'),
 		});
 		await service.authenticate('fictional-session-token', new Date('2030-01-01T00:01:00.000Z'));
 		expect(sessionUpdateMany).toHaveBeenCalledWith({
@@ -189,7 +189,7 @@ describe('PlatformSessionService', () => {
 			},
 			data: {
 				lastSeenAt: new Date('2030-01-01T00:01:00.000Z'),
-				idleExpiresAt: new Date('2030-01-01T00:30:35.000Z'),
+				idleExpiresAt: new Date('2030-01-01T01:00:35.000Z'),
 			},
 		});
 	});
@@ -326,12 +326,12 @@ describe('PlatformSessionService', () => {
 		);
 		try {
 			await expect(
-				service.authenticate('fictional-session-token', new Date('2030-01-01T00:29:59.900Z')),
+				service.authenticate('fictional-session-token', new Date('2030-01-01T00:59:59.900Z')),
 			).rejects.toMatchObject({ status: 401 });
 			expect(runTransaction).toHaveBeenCalledTimes(2);
 			expect(sessionUpdateMany).toHaveBeenCalledWith({
 				where: { id: 'session-id', revokedAt: null },
-				data: { revokedAt: new Date('2030-01-01T00:30:09.900Z'), revocationReason: 'expired' },
+				data: { revokedAt: new Date('2030-01-01T01:00:09.900Z'), revocationReason: 'expired' },
 			});
 		} finally {
 			clock.mockRestore();
@@ -396,7 +396,7 @@ function createSession(
 		mfaVersion: 1,
 		createdAt: new Date('2030-01-01T00:00:00.000Z'),
 		expiresAt: new Date('2030-01-01T08:00:00.000Z'),
-		idleExpiresAt: new Date('2030-01-01T00:30:00.000Z'),
+		idleExpiresAt: new Date('2030-01-01T01:00:00.000Z'),
 		revokedAt: null,
 		mfaVerifiedAt: new Date('2030-01-01T00:00:00.000Z'),
 		platformStaff: {
