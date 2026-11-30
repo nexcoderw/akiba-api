@@ -335,7 +335,7 @@ export function validateEnvironment(input: Record<string, unknown>): Environment
 	const idleTtlSeconds = parseInteger(
 		input.PLATFORM_AUTH_IDLE_TTL_SECONDS,
 		'PLATFORM_AUTH_IDLE_TTL_SECONDS',
-		1_800,
+		3_600,
 		60,
 		14_400,
 	);
