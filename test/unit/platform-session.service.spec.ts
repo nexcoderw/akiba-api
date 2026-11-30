@@ -194,6 +194,16 @@ describe('PlatformSessionService', () => {
 		});
 	});
 
+	it('verifies a passive session check without renewing idle expiry', async () => {
+		sessionFindUnique.mockResolvedValue(createSession([], 'platform.owner', true));
+		await service.authenticate(
+			'fictional-session-token',
+			new Date('2030-01-01T00:10:00.000Z'),
+			false,
+		);
+		expect(sessionUpdateMany).not.toHaveBeenCalled();
+	});
+
 	it('does not rewrite a session whose idle deadline already equals its absolute deadline', async () => {
 		const session = createSession([], 'platform.owner', true);
 		sessionFindUnique.mockResolvedValue({ ...session, expiresAt: session.idleExpiresAt });
