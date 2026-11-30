@@ -18,7 +18,11 @@ export class PlatformSessionGuard implements CanActivate {
 		if (token === undefined || token.length < 32 || token.length > 256) {
 			throw new UnauthorizedException(PLATFORM_AUTH_ERROR.invalidSession);
 		}
-		request.platformPrincipal = await this.sessions.authenticate(token);
+		request.platformPrincipal = await this.sessions.authenticate(
+			token,
+			undefined,
+			request.headers['x-akiba-session-passive'] !== '1',
+		);
 		return true;
 	}
 }
