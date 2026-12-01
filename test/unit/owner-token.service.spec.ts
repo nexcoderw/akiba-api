@@ -23,14 +23,15 @@ describe('OwnerTokenService', () => {
 		expect(service.isValid(`${first}=`)).toBe(false);
 	});
 
-	it('separates session, enrollment and rate-limit digest domains', () => {
+	it('separates session, enrollment, team invitation and rate-limit digest domains', () => {
 		const token = service.create();
 		const digests = [
 			service.sessionDigest(token),
 			service.enrollmentDigest(token),
+			service.teamInvitationDigest(token),
 			service.rateLimitDigest(token),
 		];
-		expect(new Set(digests).size).toBe(3);
+		expect(new Set(digests).size).toBe(4);
 		expect(digests.every((digest) => digest.length === 64)).toBe(true);
 		expect(service.equal(digests[0] ?? '', service.sessionDigest(token))).toBe(true);
 	});
