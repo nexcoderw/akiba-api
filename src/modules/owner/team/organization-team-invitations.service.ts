@@ -34,13 +34,13 @@ const PAGE_SIZE = 25;
 const INVITES_PER_HOUR = 20;
 const INVITATION_LIFETIME_MS = 86_400_000;
 const WRITE_BUDGET = { maxWait: 5_000, timeout: 10_000 } as const;
-type InvitationProof = {
+interface InvitationProof {
 	id: string;
 	organizationId: string;
 	roleId: string;
 	email: string;
 	displayName: string;
-};
+}
 
 @Injectable()
 export class OrganizationTeamInvitationsService {
