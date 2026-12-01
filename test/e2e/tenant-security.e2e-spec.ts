@@ -170,6 +170,12 @@ describe('tenant security boundary (offline adapters, real guards and services)'
 					]);
 				if (query.includes('organizations') && query.includes('FOR UPDATE'))
 					return Promise.resolve([{ id: scope }]);
+				if (
+					query.includes('FROM public.organization_team_invitations') &&
+					query.includes('ORDER BY id LIMIT') &&
+					value !== scope
+				)
+					throw new Error('Unscoped team invitation read.');
 				return Promise.resolve([]);
 			},
 			platformAdminSession: {
@@ -452,8 +458,23 @@ describe('tenant security boundary (offline adapters, real guards and services)'
 			],
 			next: null,
 		});
+		expect(observedScopes).toEqual([A]);
 		systemOwner = false;
 		await members().expect(403);
+	});
+
+	it('rechecks owner access inside the scoped team invitation read', async () => {
+		const invitations = () =>
+			request(app.getHttpServer())
+				.get('/api/v1/owner/organizations/team/invitations')
+				.set('Host', 'api.akiba.com')
+				.set('Origin', A_ORIGIN)
+				.set('Cookie', roleCookies());
+		const response = await invitations().expect(200);
+		expect(response.body).toEqual({ items: [], next: null });
+		expect(observedScopes).toEqual([A]);
+		systemOwner = false;
+		await invitations().expect(403);
 	});
 
 	it('requires CSRF proof before inviting a teammate', async () => {
