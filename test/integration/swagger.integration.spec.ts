@@ -76,19 +76,28 @@ describe('OpenAPI integration', () => {
 		expect(document.components?.schemas?.ApiErrorResponseDto).toBeDefined();
 	});
 
-	it('documents organization access reports and excludes retired commercial routes', () => {
+	it('documents organization access reports and team members while excluding retired routes', () => {
 		const { paths } = createOpenApiDocument(application);
 		const reportPath = '/owner/organizations/reports/access';
-		const report = paths[reportPath]?.get;
+		const teamMembersPath = '/owner/organizations/team/members';
+		const teamMemberStatusPath = '/owner/organizations/team/members/{memberId}/status';
 
-		expect(report?.security).toEqual([{ 'owner-session': [] }]);
-		for (const status of ['200', '401', '403']) {
-			expect(report?.responses[status]).toBeDefined();
+		const operations = [
+			{ operation: paths[reportPath]?.get, successStatus: '200' },
+			{ operation: paths[teamMembersPath]?.get, successStatus: '200' },
+			{ operation: paths[teamMemberStatusPath]?.patch, successStatus: '204' },
+		];
+		for (const { operation, successStatus } of operations) {
+			expect(operation?.security).toEqual([{ 'owner-session': [] }]);
+			for (const status of [successStatus, '401', '403']) {
+				expect(operation?.responses[status]).toBeDefined();
+			}
 		}
 
+		const supportedPaths = new Set([reportPath, teamMembersPath, teamMemberStatusPath]);
 		const retiredRoute = /\/(?:membership-plans|payments|members|reminders|reports)(?:\/|$)/u;
 		const retiredPaths = Object.keys(paths).filter(
-			(path) => path !== reportPath && retiredRoute.test(path),
+			(path) => retiredRoute.test(path) && !supportedPaths.has(path),
 		);
 		expect(retiredPaths).toEqual([]);
 	});

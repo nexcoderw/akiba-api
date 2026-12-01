@@ -196,6 +196,11 @@ const core = {
 		title: 'Branch code already used',
 		detail: 'Choose a different branch code. Archived branches retain their codes.',
 	},
+	TEAM_INVITATION_INVALID: {
+		status: 401,
+		title: 'Invitation unavailable',
+		detail: 'This invitation is invalid, expired, or unavailable.',
+	},
 	ORGANIZATION_ROLES_NOT_ENTITLED: {
 		status: 403,
 		title: 'Roles & Permissions unavailable',
