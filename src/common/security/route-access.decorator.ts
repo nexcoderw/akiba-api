@@ -15,7 +15,7 @@ export type RouteAccess =
 export const AccessBoundary = (access: RouteAccess): ReturnType<typeof SetMetadata> =>
 	SetMetadata(ROUTE_ACCESS, access);
 
-/** Existing owner dashboard identity read remains narrowly explicit. */
+/** Establish tenant identity for reads that enforce access at the data boundary. */
 export const TENANT_IDENTITY_READ = Symbol('tenantIdentityRead');
 export const TenantIdentityRead = (): ReturnType<typeof SetMetadata> =>
 	SetMetadata(TENANT_IDENTITY_READ, true);
