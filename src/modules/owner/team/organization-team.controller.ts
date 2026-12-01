@@ -28,6 +28,7 @@ import { ensureRequestId } from '../../../common/logging/request-observation.js'
 import {
 	AccessBoundary,
 	RequireOrganizationPermission,
+	TenantIdentityRead,
 } from '../../../common/security/route-access.decorator.js';
 import { OrganizationRoutingService } from '../auth/organization-routing.service.js';
 import { RequireOwnerCsrf } from '../auth/owner-csrf.decorator.js';
@@ -67,7 +68,7 @@ export class OrganizationTeamController {
 
 	@Get('members')
 	@Header('Cache-Control', 'no-store')
-	@RequireOrganizationPermission(ORGANIZATION_PERMISSION.membersRead)
+	@TenantIdentityRead()
 	@ApiOperation({ summary: 'List organization members using a bounded cursor' })
 	@ApiOkResponse({ type: TeamMembersDto })
 	listMembers(@Req() request: OwnerRequest, @Query() query: TeamPageQuery) {
@@ -95,7 +96,7 @@ export class OrganizationTeamController {
 
 	@Get('invitations')
 	@Header('Cache-Control', 'no-store')
-	@RequireOrganizationPermission(ORGANIZATION_PERMISSION.rolesSystem)
+	@TenantIdentityRead()
 	@ApiOperation({ summary: 'List the organization’s team invitations' })
 	@ApiOkResponse({ type: TeamInvitationsDto })
 	listInvitations(@Req() request: OwnerRequest, @Query() query: TeamPageQuery) {
