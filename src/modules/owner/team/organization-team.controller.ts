@@ -15,10 +15,12 @@ import {
 import {
 	ApiCookieAuth,
 	ApiCreatedResponse,
+	ApiForbiddenResponse,
 	ApiNoContentResponse,
 	ApiOkResponse,
 	ApiOperation,
 	ApiTags,
+	ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 
@@ -49,6 +51,8 @@ import { OrganizationTeamService } from './organization-team.service.js';
 
 @ApiTags('Organization team')
 @ApiCookieAuth('owner-session')
+@ApiUnauthorizedResponse({ description: 'An active, verified organization session is required.' })
+@ApiForbiddenResponse({ description: 'The request failed an organization access check.' })
 @AccessBoundary('organization')
 @UseGuards(OwnerOriginCsrfGuard, OrganizationTenantGuard)
 @Controller('owner/organizations/team')
