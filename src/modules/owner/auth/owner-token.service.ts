@@ -41,6 +41,10 @@ export class OwnerTokenService {
 		return this.digest(this.enrollmentPepper, 'organization-owner-enrollment-v1', token);
 	}
 
+	teamInvitationDigest(token: string): string {
+		return this.digest(this.enrollmentPepper, 'organization-team-invitation-v1', token);
+	}
+
 	emailOtpDigest(token: string, code?: string): string {
 		return code === undefined
 			? this.digest(this.sessionPepper, 'organization-owner-otp-token-v1', token)
