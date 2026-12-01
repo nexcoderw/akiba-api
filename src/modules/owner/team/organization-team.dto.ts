@@ -1,0 +1,130 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+	IsIn,
+	IsInt,
+	IsOptional,
+	IsString,
+	IsUUID,
+	Length,
+	Matches,
+	Max,
+	Min,
+} from 'class-validator';
+
+import { IsEmailIdentity } from '../../../common/identity/email-identity.js';
+
+const membershipStatuses = ['ACTIVE', 'SUSPENDED', 'REVOKED'] as const;
+
+export class TeamPageQuery {
+	@ApiPropertyOptional({ format: 'uuid' })
+	@IsOptional()
+	@IsUUID()
+	after?: string;
+}
+
+export class InviteTeammateDto {
+	@ApiProperty({ format: 'email', maxLength: 254 })
+	@IsEmailIdentity()
+	@Length(3, 254)
+	email!: string;
+
+	@ApiProperty({ maxLength: 160 })
+	@IsString()
+	@Length(1, 160)
+	displayName!: string;
+
+	@ApiProperty({ format: 'uuid' })
+	@IsUUID()
+	roleId!: string;
+}
+
+export class AcceptTeamInvitationDto {
+	@ApiProperty({ writeOnly: true, minLength: 43, maxLength: 43 })
+	@IsString()
+	@Matches(/^[A-Za-z0-9_-]{43}$/u)
+	invitationCode!: string;
+
+	@ApiProperty({ writeOnly: true, minLength: 8, maxLength: 4096 })
+	@IsString()
+	@Length(8, 4096)
+	password!: string;
+}
+
+export class ChangeTeamMembershipDto {
+	@ApiProperty({ enum: membershipStatuses })
+	@IsIn(membershipStatuses)
+	status!: (typeof membershipStatuses)[number];
+
+	@ApiProperty({ minimum: 1, maximum: 2_147_483_646 })
+	@IsInt()
+	@Min(1)
+	@Max(2_147_483_646)
+	expectedVersion!: number;
+}
+
+export class TeamMemberDto {
+	@ApiProperty({ format: 'uuid' })
+	id!: string;
+
+	@ApiProperty()
+	email!: string;
+
+	@ApiProperty()
+	displayName!: string;
+
+	@ApiProperty({ enum: ['PENDING', ...membershipStatuses] })
+	status!: 'PENDING' | (typeof membershipStatuses)[number];
+
+	@ApiProperty()
+	version!: number;
+
+	@ApiProperty()
+	isOwner!: boolean;
+}
+
+export class TeamMembersDto {
+	@ApiProperty({ type: [TeamMemberDto] })
+	items!: TeamMemberDto[];
+
+	@ApiProperty({ type: String, nullable: true })
+	next!: string | null;
+}
+
+export class TeamInvitationDto {
+	@ApiProperty({ format: 'uuid' })
+	id!: string;
+
+	@ApiProperty({ format: 'uuid' })
+	roleId!: string;
+
+	@ApiProperty()
+	email!: string;
+
+	@ApiProperty()
+	displayName!: string;
+
+	@ApiProperty({
+		enum: ['queued', 'sent', 'delivery_unconfirmed', 'accepted', 'revoked', 'expired'],
+	})
+	status!: 'queued' | 'sent' | 'delivery_unconfirmed' | 'accepted' | 'revoked' | 'expired';
+
+	@ApiProperty({ type: String, format: 'date-time' })
+	createdAt!: Date;
+
+	@ApiProperty({ type: String, format: 'date-time' })
+	expiresAt!: Date;
+
+	@ApiProperty({ type: String, format: 'date-time', nullable: true })
+	acceptedAt!: Date | null;
+
+	@ApiProperty({ type: String, format: 'date-time', nullable: true })
+	revokedAt!: Date | null;
+}
+
+export class TeamInvitationsDto {
+	@ApiProperty({ type: [TeamInvitationDto] })
+	items!: TeamInvitationDto[];
+
+	@ApiProperty({ type: String, nullable: true })
+	next!: string | null;
+}
