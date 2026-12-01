@@ -33,7 +33,7 @@ import type {
 const PAGE_SIZE = 25;
 const INVITES_PER_HOUR = 20;
 const INVITATION_LIFETIME_MS = 86_400_000;
-const WRITE_BUDGET = { maxWait: 5_000, timeout: 10_000 } as const;
+const TRANSACTION_BUDGET = { maxWait: 5_000, timeout: 10_000 } as const;
 interface InvitationProof {
 	id: string;
 	organizationId: string;
@@ -58,22 +58,26 @@ export class OrganizationTeamInvitationsService {
 
 	list(context: TenantSecurityContext, after?: string): Promise<TeamInvitationsDto> {
 		this.access.assert(context);
-		return this.transactions.run({ organizationId: context.organizationId }, async (tx) => {
-			await this.requireOwner(tx, context);
-			const rows = await tx.$queryRaw<TeamInvitationDto[]>`
-				SELECT id, role_id AS "roleId", email::text, display_name AS "displayName",
-					created_at AS "createdAt", expires_at AS "expiresAt",
-					accepted_at AS "acceptedAt", revoked_at AS "revokedAt", CASE
-						WHEN status IN ('queued', 'sent') AND expires_at <= now() THEN 'expired'
-						ELSE status END AS status
-				FROM public.organization_team_invitations
-				WHERE organization_id = ${context.organizationId}::uuid
-					AND id > ${after ?? '00000000-0000-0000-0000-000000000000'}::uuid
-				ORDER BY id LIMIT ${PAGE_SIZE + 1}
-			`;
-			const items = rows.slice(0, PAGE_SIZE);
-			return { items, next: rows.length > PAGE_SIZE ? (items.at(-1)?.id ?? null) : null };
-		});
+		return this.transactions.run(
+			{ organizationId: context.organizationId },
+			async (tx) => {
+				await this.requireOwner(tx, context);
+				const rows = await tx.$queryRaw<TeamInvitationDto[]>`
+					SELECT id, role_id AS "roleId", email::text, display_name AS "displayName",
+						created_at AS "createdAt", expires_at AS "expiresAt",
+						accepted_at AS "acceptedAt", revoked_at AS "revokedAt", CASE
+							WHEN status IN ('queued', 'sent') AND expires_at <= now() THEN 'expired'
+							ELSE status END AS status
+					FROM public.organization_team_invitations
+					WHERE organization_id = ${context.organizationId}::uuid
+						AND id > ${after ?? '00000000-0000-0000-0000-000000000000'}::uuid
+					ORDER BY id LIMIT ${PAGE_SIZE + 1}
+				`;
+				const items = rows.slice(0, PAGE_SIZE);
+				return { items, next: rows.length > PAGE_SIZE ? (items.at(-1)?.id ?? null) : null };
+			},
+			TRANSACTION_BUDGET,
+		);
 	}
 
 	async issue(context: TenantSecurityContext, input: InviteTeammateDto, origin: string) {
@@ -138,7 +142,7 @@ export class OrganizationTeamInvitationsService {
 					revokedAt: null,
 				};
 			},
-			WRITE_BUDGET,
+			TRANSACTION_BUDGET,
 		);
 
 		let status: TeamInvitationDto['status'] = 'sent';
@@ -175,7 +179,7 @@ export class OrganizationTeamInvitationsService {
 			`;
 				if (changed !== 1) throw new ApiProblemException('RESOURCE_NOT_FOUND');
 			},
-			WRITE_BUDGET,
+			TRANSACTION_BUDGET,
 		);
 	}
 
@@ -299,7 +303,7 @@ export class OrganizationTeamInvitationsService {
 					});
 				}
 			},
-			WRITE_BUDGET,
+			TRANSACTION_BUDGET,
 		);
 	}
 

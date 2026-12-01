@@ -20,39 +20,43 @@ export class OrganizationTeamService {
 
 	list(context: TenantSecurityContext, after?: string): Promise<TeamMembersDto> {
 		this.access.assert(context);
-		return this.transactions.run({ organizationId: context.organizationId }, async (tx) => {
-			const permissions = await this.authorization.effectiveInTransaction(tx, context);
-			if (!permissions.has(ORGANIZATION_PERMISSION.membersRead))
-				throw new ApiProblemException('ORGANIZATION_ACCESS_DENIED');
-			const rows = await tx.organizationMembership.findMany({
-				where: {
-					organizationId: context.organizationId,
-					status: { not: OrganizationMembershipStatus.PENDING },
-					id: after === undefined ? undefined : { gt: after },
-				},
-				orderBy: { id: 'asc' },
-				take: PAGE_SIZE + 1,
-				select: {
-					id: true,
-					status: true,
-					authorizationVersion: true,
-					user: { select: { email: true, displayName: true } },
-					roles: {
-						where: { organizationRole: { key: 'owner', isSystem: true, isActive: true } },
-						take: 1,
-						select: { organizationRoleId: true },
+		return this.transactions.run(
+			{ organizationId: context.organizationId },
+			async (tx) => {
+				const permissions = await this.authorization.effectiveInTransaction(tx, context);
+				if (!permissions.has(ORGANIZATION_PERMISSION.membersRead))
+					throw new ApiProblemException('ORGANIZATION_ACCESS_DENIED');
+				const rows = await tx.organizationMembership.findMany({
+					where: {
+						organizationId: context.organizationId,
+						status: { not: OrganizationMembershipStatus.PENDING },
+						id: after === undefined ? undefined : { gt: after },
 					},
-				},
-			});
-			const items = rows.slice(0, PAGE_SIZE).map((row) => ({
-				id: row.id,
-				status: row.status,
-				version: row.authorizationVersion,
-				email: row.user.email,
-				displayName: row.user.displayName,
-				isOwner: row.roles.length > 0,
-			}));
-			return { items, next: rows.length > PAGE_SIZE ? (items.at(-1)?.id ?? null) : null };
-		});
+					orderBy: { id: 'asc' },
+					take: PAGE_SIZE + 1,
+					select: {
+						id: true,
+						status: true,
+						authorizationVersion: true,
+						user: { select: { email: true, displayName: true } },
+						roles: {
+							where: { organizationRole: { key: 'owner', isSystem: true, isActive: true } },
+							take: 1,
+							select: { organizationRoleId: true },
+						},
+					},
+				});
+				const items = rows.slice(0, PAGE_SIZE).map((row) => ({
+					id: row.id,
+					status: row.status,
+					version: row.authorizationVersion,
+					email: row.user.email,
+					displayName: row.user.displayName,
+					isOwner: row.roles.length > 0,
+				}));
+				return { items, next: rows.length > PAGE_SIZE ? (items.at(-1)?.id ?? null) : null };
+			},
+			{ maxWait: 5_000, timeout: 10_000 },
+		);
 	}
 }
