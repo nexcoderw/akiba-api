@@ -20,6 +20,20 @@ export class ResendEmailService {
 		);
 	}
 
+	async sendOrganizationTeamInvitation(
+		recipient: string,
+		portalOrigin: string,
+		code: string,
+		invitationId: string,
+	): Promise<void> {
+		await this.send(
+			recipient,
+			'You’re invited to join a team in Akiba',
+			`A team administrator invited you to join their organization. Open ${portalOrigin} to join using this single-use invitation code: ${code}\n\nThe invitation expires in 24 hours. If you did not expect this email, you can ignore it.`,
+			`organization-team-invitation/${invitationId}`,
+		);
+	}
+
 	async sendOtp(recipient: string, code: string, deliveryId: string): Promise<void> {
 		if (!/^\d{6}$/u.test(code)) throw unavailable();
 		const { subject, text, html } = platformEmailOtpTemplate(code);
