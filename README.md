@@ -965,6 +965,25 @@ the operation grant, and a member in another organization. Then confirm a plan d
 an assigned grant without deleting the assignment or blocking the Owner, and that an entitlement
 restoration resumes eligible grants.
 
+### Organization team management
+
+The signed-in organization’s team endpoints live under `/api/v1/owner/organizations/team`.
+`GET /members` lists memberships with a bounded UUID cursor. `PATCH /members/:memberId/status`
+uses the existing versioned, audited lifecycle and revokes affected sessions. For role changes
+after onboarding, use `POST /api/v1/owner/organizations/roles/:roleId/assignments`.
+
+The protected Owner can list, create, and revoke invitations using `/invitations`. Creation
+requires an active custom role, the effective Roles & Permissions entitlement, role writes,
+and organization email OTP. Resend delivery runs outside the reservation transaction. If delivery
+is unconfirmed, the code cannot be redeemed. Revoke an outstanding invitation before replacing it.
+
+Accept by posting the emailed code and an initial password to `/api/v1/team-enrollment/accept`
+from the same approved organization portal origin. The code expires in 24 hours. Acceptance
+binds the invited email and selected role to a new identity and requires normal password and
+email OTP sign-in afterward. Existing identities retain their credentials and cannot redeem
+this new-account flow. The team invitation migration must be applied before deploying these
+routes. Portal UI and acceptance forms are separate frontend work.
+
 ### Organization plan features
 
 Platform Admin can add Advanced reports, Branches and Audit log exports to a plan draft. Publish
