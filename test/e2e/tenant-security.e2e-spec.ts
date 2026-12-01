@@ -275,6 +275,22 @@ describe('tenant security boundary (offline adapters, real guards and services)'
 				},
 			},
 			organizationMembership: {
+				findMany: (args: { where: { organizationId: string }; take: number }) => {
+					if (args.where.organizationId !== scope || args.take !== 26)
+						throw new Error('Unbounded or unscoped team read.');
+					return Promise.resolve([
+						{
+							id: scope === A ? MEMBERSHIP : MEMBERSHIP_B,
+							status: OrganizationMembershipStatus.ACTIVE,
+							authorizationVersion: 1,
+							user: {
+								email: scope === A ? 'first@example.com' : 'second@example.com',
+								displayName: scope === A ? 'First member' : 'Second member',
+							},
+							roles: [{ organizationRoleId: scope === A ? ROLE_A : ROLE_B }],
+						},
+					]);
+				},
 				findFirst: async (args: {
 					where: {
 						id: string;
@@ -414,6 +430,50 @@ describe('tenant security boundary (offline adapters, real guards and services)'
 			.set('Origin', origin)
 			.set('Cookie', `akiba-owner-session=${sealOwnerSession(token, cookieOrigin, KEY)}`);
 	}
+
+	it('lists only the signed-in organization’s team for an authorized reader', async () => {
+		const members = () =>
+			request(app.getHttpServer())
+				.get('/api/v1/owner/organizations/team/members')
+				.set('Host', 'api.akiba.com')
+				.set('Origin', A_ORIGIN)
+				.set('Cookie', roleCookies());
+		const response = await members().expect(200);
+		expect(response.body).toEqual({
+			items: [
+				{
+					id: MEMBERSHIP,
+					email: 'first@example.com',
+					displayName: 'First member',
+					status: 'ACTIVE',
+					version: 1,
+					isOwner: true,
+				},
+			],
+			next: null,
+		});
+		systemOwner = false;
+		await members().expect(403);
+	});
+
+	it('requires CSRF proof before inviting a teammate', async () => {
+		await request(app.getHttpServer())
+			.post('/api/v1/owner/organizations/team/invitations')
+			.set('Host', 'api.akiba.com')
+			.set('Origin', A_ORIGIN)
+			.set('Cookie', roleCookies())
+			.send({ email: 'first@example.com', displayName: 'First member', roleId: ROLE_A })
+			.expect(403);
+	});
+
+	it('rejects malformed team invitation proofs before enrollment', async () => {
+		await request(app.getHttpServer())
+			.post('/api/v1/team-enrollment/accept')
+			.set('Host', 'api.akiba.com')
+			.set('Origin', A_ORIGIN)
+			.send({ invitationCode: 'invalid', password: 'fixture password' })
+			.expect(400);
+	});
 
 	it('checks role entitlement and live grants before listing role names', async () => {
 		const list = () =>
