@@ -984,6 +984,25 @@ email OTP sign-in afterward. Existing identities retain their credentials and ca
 this new-account flow. The team invitation migration must be applied before deploying these
 routes. Portal UI and acceptance forms are separate frontend work.
 
+#### Team profile photos
+
+From an existing teammate’s profile, an organization owner can save an international phone number
+and an optional photo. Configure Cloudinary dynamic folders and set `CLOUDINARY_CLOUD_NAME`,
+`CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` in the API environment. All API instances sharing
+a database must use the same Cloudinary product environment. Keep the credentials on the API.
+Without credentials, phone edits work and photo uploads are unavailable.
+
+Uploads are saved as authenticated 384 × 384 JPEGs in **Media Library → akiba → team-management**
+with UUID-based names. The portal fetches photos through the tenant-authenticated API. On member
+revocation or photo replacement, the database immediately detaches the photo and durably queues
+its deletion. A configured API instance drains the queue every 15 seconds. Transient failures
+are retried with backoff. Investigate `team_photo_cleanup_retry_limit` and retained jobs with
+`attempts = 10` through the approved database operations process.
+
+Apply the reviewed team profiles migration before deploying the API. Verify upload, replacement,
+and deletion with a synthetic teammate, confirm the asset disappears in Cloudinary, and confirm
+a different organization cannot read it.
+
 ### Organization plan features
 
 Platform Admin can add Advanced reports, Branches and Audit log exports to a plan draft. Publish

@@ -81,11 +81,15 @@ describe('OpenAPI integration', () => {
 		const reportPath = '/owner/organizations/reports/access';
 		const teamMembersPath = '/owner/organizations/team/members';
 		const teamMemberStatusPath = '/owner/organizations/team/members/{memberId}/status';
+		const teamMemberProfilePath = '/owner/organizations/team/members/{memberId}/profile';
+		const teamMemberPhotoPath = '/owner/organizations/team/members/{memberId}/photo';
 
 		const operations = [
 			{ operation: paths[reportPath]?.get, successStatus: '200' },
 			{ operation: paths[teamMembersPath]?.get, successStatus: '200' },
 			{ operation: paths[teamMemberStatusPath]?.patch, successStatus: '204' },
+			{ operation: paths[teamMemberProfilePath]?.patch, successStatus: '204' },
+			{ operation: paths[teamMemberPhotoPath]?.get, successStatus: '200' },
 		];
 		for (const { operation, successStatus } of operations) {
 			expect(operation?.security).toEqual([{ 'owner-session': [] }]);
@@ -94,7 +98,13 @@ describe('OpenAPI integration', () => {
 			}
 		}
 
-		const supportedPaths = new Set([reportPath, teamMembersPath, teamMemberStatusPath]);
+		const supportedPaths = new Set([
+			reportPath,
+			teamMembersPath,
+			teamMemberStatusPath,
+			teamMemberProfilePath,
+			teamMemberPhotoPath,
+		]);
 		const retiredRoute = /\/(?:membership-plans|payments|members|reminders|reports)(?:\/|$)/u;
 		const retiredPaths = Object.keys(paths).filter(
 			(path) => retiredRoute.test(path) && !supportedPaths.has(path),

@@ -10,15 +10,22 @@ import {
 	Post,
 	Query,
 	Req,
+	StreamableFile,
+	UploadedFile,
 	UseGuards,
+	UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
+	ApiBody,
+	ApiConsumes,
 	ApiCookieAuth,
 	ApiCreatedResponse,
 	ApiForbiddenResponse,
 	ApiNoContentResponse,
 	ApiOkResponse,
 	ApiOperation,
+	ApiProduces,
 	ApiTags,
 	ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
@@ -30,6 +37,7 @@ import {
 	RequireOrganizationPermission,
 	TenantIdentityRead,
 } from '../../../common/security/route-access.decorator.js';
+import { MAX_TEAM_PHOTO_BYTES } from '../../../infrastructure/media/cloudinary-team-photos.service.js';
 import { OrganizationRoutingService } from '../auth/organization-routing.service.js';
 import { RequireOwnerCsrf } from '../auth/owner-csrf.decorator.js';
 import { OwnerOriginCsrfGuard } from '../auth/owner-origin-csrf.guard.js';
@@ -46,8 +54,13 @@ import {
 	TeamInvitationsDto,
 	TeamMembersDto,
 	TeamPageQuery,
+	UpdateTeamProfileDto,
 } from './organization-team.dto.js';
 import { OrganizationTeamInvitationsService } from './organization-team-invitations.service.js';
+import {
+	OrganizationTeamProfileService,
+	type TeamPhotoFile,
+} from './organization-team-profile.service.js';
 import { OrganizationTeamService } from './organization-team.service.js';
 
 @ApiTags('Organization team')
@@ -63,6 +76,7 @@ export class OrganizationTeamController {
 		private readonly routing: OrganizationRoutingService,
 		private readonly team: OrganizationTeamService,
 		private readonly invitations: OrganizationTeamInvitationsService,
+		private readonly profiles: OrganizationTeamProfileService,
 		private readonly management: OrganizationAccessManagementService,
 	) {}
 
@@ -92,6 +106,55 @@ export class OrganizationTeamController {
 			expectedVersion: input.expectedVersion,
 			status: input.status,
 		});
+	}
+
+	@Patch('members/:memberId/profile')
+	@Header('Cache-Control', 'no-store')
+	@HttpCode(204)
+	@RequireOwnerCsrf()
+	@RequireOrganizationPermission(ORGANIZATION_PERMISSION.rolesSystem)
+	@Throttle({ default: { limit: 10, ttl: 60_000 } })
+	@UseInterceptors(
+		FileInterceptor('photo', {
+			limits: { fileSize: MAX_TEAM_PHOTO_BYTES, files: 1, fields: 3, fieldSize: 32 },
+		}),
+	)
+	@ApiConsumes('multipart/form-data')
+	@ApiBody({
+		schema: {
+			type: 'object',
+			required: ['expectedVersion', 'phoneNumber'],
+			properties: {
+				expectedVersion: { type: 'string' },
+				phoneNumber: { type: 'string', description: 'International format, or empty to clear.' },
+				removePhoto: { type: 'string', enum: ['true', 'false'] },
+				photo: { type: 'string', format: 'binary' },
+			},
+		},
+	})
+	@ApiOperation({ summary: 'Update an eligible team member’s phone number and photo' })
+	@ApiNoContentResponse()
+	updateProfile(
+		@Req() request: OwnerRequest,
+		@Param('memberId', new ParseUUIDPipe()) membershipId: string,
+		@Body() input: UpdateTeamProfileDto,
+		@UploadedFile() photo?: TeamPhotoFile,
+	): Promise<void> {
+		return this.profiles.update(this.access.fromRequest(request), membershipId, input, photo);
+	}
+
+	@Get('members/:memberId/photo')
+	@Header('Cache-Control', 'private, no-store')
+	@TenantIdentityRead()
+	@ApiProduces('image/jpeg')
+	@ApiOkResponse({ schema: { type: 'string', format: 'binary' } })
+	@ApiOperation({ summary: 'Read a team profile photo through the verified tenant session' })
+	async memberPhoto(
+		@Req() request: OwnerRequest,
+		@Param('memberId', new ParseUUIDPipe()) membershipId: string,
+	): Promise<StreamableFile> {
+		const photo = await this.profiles.download(this.access.fromRequest(request), membershipId);
+		return new StreamableFile(photo, { type: 'image/jpeg', length: photo.length });
 	}
 
 	@Get('invitations')

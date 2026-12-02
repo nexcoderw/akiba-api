@@ -62,6 +62,23 @@ export class ChangeTeamMembershipDto {
 	expectedVersion!: number;
 }
 
+export class UpdateTeamProfileDto {
+	@ApiProperty({ pattern: '^[1-9][0-9]{0,9}$' })
+	@IsString()
+	@Matches(/^[1-9][0-9]{0,9}$/u)
+	expectedVersion!: string;
+
+	@ApiProperty({ description: 'International phone number, or an empty string to clear it.' })
+	@IsString()
+	@Matches(/^(?:[+][1-9][0-9]{6,14})?$/u)
+	phoneNumber!: string;
+
+	@ApiPropertyOptional({ enum: ['true', 'false'] })
+	@IsOptional()
+	@IsIn(['true', 'false'])
+	removePhoto?: 'true' | 'false';
+}
+
 export class TeamMemberDto {
 	@ApiProperty({ format: 'uuid' })
 	id!: string;
@@ -80,6 +97,12 @@ export class TeamMemberDto {
 
 	@ApiProperty()
 	isOwner!: boolean;
+
+	@ApiProperty({ type: String, nullable: true })
+	phoneNumber!: string | null;
+
+	@ApiProperty()
+	hasPhoto!: boolean;
 }
 
 export class TeamMembersDto {

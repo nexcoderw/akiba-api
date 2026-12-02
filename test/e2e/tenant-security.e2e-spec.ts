@@ -289,6 +289,8 @@ describe('tenant security boundary (offline adapters, real guards and services)'
 							id: scope === A ? MEMBERSHIP : MEMBERSHIP_B,
 							status: OrganizationMembershipStatus.ACTIVE,
 							authorizationVersion: 1,
+							phoneNumber: null,
+							photoPublicId: null,
 							user: {
 								email: scope === A ? 'first@example.com' : 'second@example.com',
 								displayName: scope === A ? 'First member' : 'Second member',
@@ -454,6 +456,8 @@ describe('tenant security boundary (offline adapters, real guards and services)'
 					status: 'ACTIVE',
 					version: 1,
 					isOwner: true,
+					phoneNumber: null,
+					hasPhoto: false,
 				},
 			],
 			next: null,
@@ -475,6 +479,21 @@ describe('tenant security boundary (offline adapters, real guards and services)'
 		expect(observedScopes).toEqual([A]);
 		systemOwner = false;
 		await invitations().expect(403);
+	});
+
+	it('rejects profile edits without CSRF and rejects invalid phone numbers', async () => {
+		const profile = () =>
+			request(app.getHttpServer())
+				.patch(`/api/v1/owner/organizations/team/members/${MEMBERSHIP}/profile`)
+				.set('Host', 'api.akiba.com')
+				.set('Origin', A_ORIGIN)
+				.set('Cookie', roleCookies());
+		await profile().field('expectedVersion', '1').field('phoneNumber', 'not a number').expect(403);
+		await profile()
+			.set('x-owner-csrf-token', TOKEN)
+			.field('expectedVersion', '1')
+			.field('phoneNumber', 'not a number')
+			.expect(400);
 	});
 
 	it('requires CSRF proof before inviting a teammate', async () => {
