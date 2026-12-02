@@ -83,6 +83,8 @@ describe('OpenAPI integration', () => {
 		const teamMemberStatusPath = '/owner/organizations/team/members/{memberId}/status';
 		const teamMemberProfilePath = '/owner/organizations/team/members/{memberId}/profile';
 		const teamMemberPhotoPath = '/owner/organizations/team/members/{memberId}/photo';
+		const teamEmployeesPath = '/owner/organizations/team/employees';
+		const teamEmployeePath = '/owner/organizations/team/employees/{employeeId}';
 
 		const operations = [
 			{ operation: paths[reportPath]?.get, successStatus: '200' },
@@ -90,6 +92,9 @@ describe('OpenAPI integration', () => {
 			{ operation: paths[teamMemberStatusPath]?.patch, successStatus: '204' },
 			{ operation: paths[teamMemberProfilePath]?.patch, successStatus: '204' },
 			{ operation: paths[teamMemberPhotoPath]?.get, successStatus: '200' },
+			{ operation: paths[teamEmployeesPath]?.post, successStatus: '204' },
+			{ operation: paths[teamEmployeePath]?.patch, successStatus: '204' },
+			{ operation: paths[teamEmployeePath]?.delete, successStatus: '204' },
 		];
 		for (const { operation, successStatus } of operations) {
 			expect(operation?.security).toEqual([{ 'owner-session': [] }]);
