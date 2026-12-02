@@ -46,6 +46,7 @@ const TOKEN_B = Buffer.alloc(32, 2).toString('base64url');
 const USER_B = '77777777-7777-4777-8777-777777777777';
 const SESSION_B = '88888888-8888-4888-8888-888888888888';
 const MEMBERSHIP_B = '66666666-6666-4666-8666-666666666666';
+const EMPLOYEE = '99999999-9999-4999-8999-999999999999';
 
 /** Probes exist only here: no new production mutation or permission-management endpoints. */
 @Controller('security-probe')
@@ -116,6 +117,7 @@ describe('tenant security boundary (offline adapters, real guards and services)'
 	let inactiveMemberships: Set<string>;
 	const observedScopes: string[] = [];
 	const memberReads = jest.fn<(where: unknown) => void>();
+	const saveEmployee = jest.fn<(data: unknown) => void>();
 
 	function sessionRow(token = TOKEN) {
 		const second = token === TOKEN_B;
@@ -306,8 +308,10 @@ describe('tenant security boundary (offline adapters, real guards and services)'
 						organizationId: string;
 						status: OrganizationMembershipStatus;
 						organization: { slug: string; status: OrganizationStatus };
+						user?: { email: string };
 					};
 				}) => {
+					if (args.where.user && args.where.organizationId === scope) return null;
 					memberReads(args.where);
 					await Promise.resolve();
 					if (failNextRead) {
@@ -350,6 +354,31 @@ describe('tenant security boundary (offline adapters, real guards and services)'
 								]
 							: [],
 					};
+				},
+			},
+			organizationEmployee: {
+				findMany: (args: { where: { organizationId: string }; take: number }) => {
+					if (args.where.organizationId !== scope || args.take !== 26)
+						throw new Error('Unbounded or unscoped employee read.');
+					return Promise.resolve(
+						scope === A
+							? [
+									{
+										id: EMPLOYEE,
+										email: 'employee@example.com',
+										displayName: 'Directory employee',
+										phoneNumber: null,
+										version: 1,
+									},
+								]
+							: [],
+					);
+				},
+				findFirst: () => Promise.resolve(null),
+				create: ({ data }: { data: { organizationId: string } }) => {
+					if (data.organizationId !== scope) throw new Error('Unscoped employee write.');
+					saveEmployee(data);
+					return Promise.resolve({ id: EMPLOYEE });
 				},
 			},
 		};
@@ -459,12 +488,41 @@ describe('tenant security boundary (offline adapters, real guards and services)'
 					phoneNumber: null,
 					hasPhoto: false,
 				},
+				{
+					id: EMPLOYEE,
+					email: 'employee@example.com',
+					displayName: 'Directory employee',
+					status: 'DIRECTORY_ONLY',
+					version: 1,
+					isOwner: false,
+					phoneNumber: null,
+					hasPhoto: false,
+				},
 			],
 			next: null,
 		});
 		expect(observedScopes).toEqual([A]);
 		systemOwner = false;
 		await members().expect(403);
+	});
+
+	it('lets a verified owner save a directory-only employee without enrollment or role writes', async () => {
+		saveEmployee.mockClear();
+		const add = () =>
+			request(app.getHttpServer())
+				.post('/api/v1/owner/organizations/team/employees')
+				.set('Host', 'api.akiba.com')
+				.set('Origin', A_ORIGIN)
+				.set('Cookie', roleCookies());
+		const employee = { email: 'directory@example.com', displayName: 'New employee' };
+		await add().send(employee).expect(403);
+		await add().set('x-owner-csrf-token', TOKEN).send(employee).expect(204);
+		expect(saveEmployee).toHaveBeenCalledTimes(1);
+		expect(saveEmployee).toHaveBeenCalledWith({
+			organizationId: A,
+			...employee,
+			phoneNumber: null,
+		});
 	});
 
 	it('rechecks owner access inside the scoped team invitation read', async () => {
