@@ -1,6 +1,7 @@
 import {
 	Body,
 	Controller,
+	Delete,
 	Get,
 	Header,
 	HttpCode,
@@ -49,11 +50,13 @@ import { TenantAuthorizationService } from '../tenant/tenant-authorization.servi
 import {
 	AcceptTeamInvitationDto,
 	ChangeTeamMembershipDto,
+	CreateTeamEmployeeDto,
 	InviteTeammateDto,
 	TeamInvitationDto,
 	TeamInvitationsDto,
 	TeamMembersDto,
 	TeamPageQuery,
+	UpdateTeamEmployeeDto,
 	UpdateTeamProfileDto,
 } from './organization-team.dto.js';
 import { OrganizationTeamInvitationsService } from './organization-team-invitations.service.js';
@@ -87,6 +90,46 @@ export class OrganizationTeamController {
 	@ApiOkResponse({ type: TeamMembersDto })
 	listMembers(@Req() request: OwnerRequest, @Query() query: TeamPageQuery) {
 		return this.team.list(this.access.fromRequest(request), query.after);
+	}
+
+	@Post('employees')
+	@Header('Cache-Control', 'no-store')
+	@HttpCode(204)
+	@RequireOwnerCsrf()
+	@RequireOrganizationPermission(ORGANIZATION_PERMISSION.rolesSystem)
+	@ApiOperation({ summary: 'Save an employee without granting portal access' })
+	@ApiNoContentResponse()
+	addEmployee(@Req() request: OwnerRequest, @Body() input: CreateTeamEmployeeDto): Promise<void> {
+		return this.team.addEmployee(this.access.fromRequest(request), input);
+	}
+
+	@Patch('employees/:employeeId')
+	@Header('Cache-Control', 'no-store')
+	@HttpCode(204)
+	@RequireOwnerCsrf()
+	@RequireOrganizationPermission(ORGANIZATION_PERMISSION.rolesSystem)
+	@ApiOperation({ summary: 'Update a directory-only employee’s name and phone number' })
+	@ApiNoContentResponse()
+	updateEmployee(
+		@Req() request: OwnerRequest,
+		@Param('employeeId', new ParseUUIDPipe()) id: string,
+		@Body() input: UpdateTeamEmployeeDto,
+	): Promise<void> {
+		return this.team.updateEmployee(this.access.fromRequest(request), id, input);
+	}
+
+	@Delete('employees/:employeeId')
+	@Header('Cache-Control', 'no-store')
+	@HttpCode(204)
+	@RequireOwnerCsrf()
+	@RequireOrganizationPermission(ORGANIZATION_PERMISSION.rolesSystem)
+	@ApiOperation({ summary: 'Remove a directory-only employee' })
+	@ApiNoContentResponse()
+	removeEmployee(
+		@Req() request: OwnerRequest,
+		@Param('employeeId', new ParseUUIDPipe()) id: string,
+	): Promise<void> {
+		return this.team.removeEmployee(this.access.fromRequest(request), id);
 	}
 
 	@Patch('members/:memberId/status')
