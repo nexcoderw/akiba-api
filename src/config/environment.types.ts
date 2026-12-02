@@ -47,6 +47,11 @@ export interface EnvironmentVariables {
 	readonly OWNER_AUTH_LOGIN_ATTEMPT_WINDOW_MS: number;
 	readonly OWNER_AUTH_LOGIN_ATTEMPT_LIMIT: number;
 	readonly OWNER_INVITATION_DELIVERY: OwnerInvitationDeliveryEnvironment | null;
+	readonly TEAM_PHOTO_CLOUDINARY: Readonly<{
+		cloudName: string;
+		apiKey: string;
+		apiSecret: string;
+	}> | null;
 	readonly RESEND_API_KEY: string | null;
 	readonly RESEND_FROM_EMAIL: string | null;
 	readonly PLATFORM_TOTP_KEYRING: Readonly<Record<string, string>>;
