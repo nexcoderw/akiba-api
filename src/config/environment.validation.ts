@@ -180,6 +180,24 @@ function parseTrustedProxies(value: unknown): string[] {
 	return entries;
 }
 
+function parseTeamPhotoCloudinary(input: Record<string, unknown>) {
+	const cloudName = input.CLOUDINARY_CLOUD_NAME;
+	const apiKey = input.CLOUDINARY_API_KEY;
+	const apiSecret = input.CLOUDINARY_API_SECRET;
+	if ([cloudName, apiKey, apiSecret].every((value) => value === undefined || value === ''))
+		return null;
+	if (
+		typeof cloudName !== 'string' ||
+		!/^[a-z0-9_-]{1,64}$/u.test(cloudName) ||
+		typeof apiKey !== 'string' ||
+		!/^\d{4,32}$/u.test(apiKey) ||
+		typeof apiSecret !== 'string' ||
+		!/^[a-zA-Z0-9_-]{12,128}$/u.test(apiSecret)
+	)
+		throw new Error('Configure all three Cloudinary team photo credentials.');
+	return { cloudName, apiKey, apiSecret };
+}
+
 /** Validates and normalizes environment variables before Nest creates application providers. */
 export function validateEnvironment(input: Record<string, unknown>): EnvironmentVariables {
 	const nodeEnvironment = parseNodeEnvironment(input.NODE_ENV);
@@ -593,6 +611,7 @@ export function validateEnvironment(input: Record<string, unknown>): Environment
 			20,
 		),
 		OWNER_INVITATION_DELIVERY: invitationDelivery,
+		TEAM_PHOTO_CLOUDINARY: parseTeamPhotoCloudinary(input),
 		RESEND_API_KEY: resendApiKey,
 		RESEND_FROM_EMAIL: resendFromEmail,
 		PLATFORM_TOTP_KEYRING: totpKeyring,
