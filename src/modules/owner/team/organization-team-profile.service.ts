@@ -45,6 +45,10 @@ export class OrganizationTeamProfileService {
 		if (!Number.isSafeInteger(version) || version < 1 || version > 2_147_483_646)
 			throw new ApiProblemException('VALIDATION_FAILED');
 
+		const displayName = input.displayName?.trim();
+		if (displayName !== undefined && (!displayName || /[\p{Cc}\p{Cs}]/u.test(displayName)))
+			throw new ApiProblemException('VALIDATION_FAILED');
+
 		const removePhoto = input.removePhoto === 'true';
 		if (
 			file &&
@@ -92,6 +96,7 @@ export class OrganizationTeamProfileService {
 				const changed = await tx.organizationMembership.updateMany({
 					where: { ...where, authorizationVersion: version },
 					data: {
+						displayName,
 						phoneNumber: input.phoneNumber || null,
 						photoPublicId: removePhoto ? null : publicId,
 						authorizationVersion: { increment: 1 },

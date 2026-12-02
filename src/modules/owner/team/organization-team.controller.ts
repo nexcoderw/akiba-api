@@ -1,6 +1,7 @@
 import {
 	Body,
 	Controller,
+	Delete,
 	Get,
 	Header,
 	HttpCode,
@@ -49,11 +50,13 @@ import { TenantAuthorizationService } from '../tenant/tenant-authorization.servi
 import {
 	AcceptTeamInvitationDto,
 	ChangeTeamMembershipDto,
+	CreateTeamEmployeeDto,
 	InviteTeammateDto,
 	TeamInvitationDto,
 	TeamInvitationsDto,
 	TeamMembersDto,
 	TeamPageQuery,
+	UpdateTeamEmployeeDto,
 	UpdateTeamProfileDto,
 } from './organization-team.dto.js';
 import { OrganizationTeamInvitationsService } from './organization-team-invitations.service.js';
@@ -89,6 +92,46 @@ export class OrganizationTeamController {
 		return this.team.list(this.access.fromRequest(request), query.after);
 	}
 
+	@Post('employees')
+	@Header('Cache-Control', 'no-store')
+	@HttpCode(204)
+	@RequireOwnerCsrf()
+	@RequireOrganizationPermission(ORGANIZATION_PERMISSION.rolesSystem)
+	@ApiOperation({ summary: 'Save an employee without granting portal access' })
+	@ApiNoContentResponse()
+	addEmployee(@Req() request: OwnerRequest, @Body() input: CreateTeamEmployeeDto): Promise<void> {
+		return this.team.addEmployee(this.access.fromRequest(request), input);
+	}
+
+	@Patch('employees/:employeeId')
+	@Header('Cache-Control', 'no-store')
+	@HttpCode(204)
+	@RequireOwnerCsrf()
+	@RequireOrganizationPermission(ORGANIZATION_PERMISSION.rolesSystem)
+	@ApiOperation({ summary: 'Update a directory-only employee’s name and phone number' })
+	@ApiNoContentResponse()
+	updateEmployee(
+		@Req() request: OwnerRequest,
+		@Param('employeeId', new ParseUUIDPipe()) id: string,
+		@Body() input: UpdateTeamEmployeeDto,
+	): Promise<void> {
+		return this.team.updateEmployee(this.access.fromRequest(request), id, input);
+	}
+
+	@Delete('employees/:employeeId')
+	@Header('Cache-Control', 'no-store')
+	@HttpCode(204)
+	@RequireOwnerCsrf()
+	@RequireOrganizationPermission(ORGANIZATION_PERMISSION.rolesSystem)
+	@ApiOperation({ summary: 'Remove a directory-only employee' })
+	@ApiNoContentResponse()
+	removeEmployee(
+		@Req() request: OwnerRequest,
+		@Param('employeeId', new ParseUUIDPipe()) id: string,
+	): Promise<void> {
+		return this.team.removeEmployee(this.access.fromRequest(request), id);
+	}
+
 	@Patch('members/:memberId/status')
 	@Header('Cache-Control', 'no-store')
 	@HttpCode(204)
@@ -116,7 +159,7 @@ export class OrganizationTeamController {
 	@Throttle({ default: { limit: 10, ttl: 60_000 } })
 	@UseInterceptors(
 		FileInterceptor('photo', {
-			limits: { fileSize: MAX_TEAM_PHOTO_BYTES, files: 1, fields: 3, fieldSize: 32 },
+			limits: { fileSize: MAX_TEAM_PHOTO_BYTES, files: 1, fields: 4, fieldSize: 640 },
 		}),
 	)
 	@ApiConsumes('multipart/form-data')
@@ -126,13 +169,14 @@ export class OrganizationTeamController {
 			required: ['expectedVersion', 'phoneNumber'],
 			properties: {
 				expectedVersion: { type: 'string' },
+				displayName: { type: 'string', minLength: 1, maxLength: 160 },
 				phoneNumber: { type: 'string', description: 'International format, or empty to clear.' },
 				removePhoto: { type: 'string', enum: ['true', 'false'] },
 				photo: { type: 'string', format: 'binary' },
 			},
 		},
 	})
-	@ApiOperation({ summary: 'Update an eligible team member’s phone number and photo' })
+	@ApiOperation({ summary: 'Update an eligible team member’s name, phone number and photo' })
 	@ApiNoContentResponse()
 	updateProfile(
 		@Req() request: OwnerRequest,
