@@ -968,7 +968,10 @@ restoration resumes eligible grants.
 ### Organization team management
 
 The signed-in organization’s team endpoints live under `/api/v1/owner/organizations/team`.
-`GET /members` lists memberships with a bounded UUID cursor. `PATCH /members/:memberId/status`
+`GET /members` lists memberships and directory-only employees with a bounded UUID cursor.
+`POST /employees` saves a directory record without creating an identity, granting access, or
+sending email. The protected Owner can update or remove records through `/employees/:employeeId`.
+Revoke an outstanding invitation before removing an employee. `PATCH /members/:memberId/status`
 uses the existing versioned, audited lifecycle and revokes affected sessions. For role changes
 after onboarding, use `POST /api/v1/owner/organizations/roles/:roleId/assignments`.
 
@@ -981,8 +984,9 @@ Accept by posting the emailed code and an initial password to `/api/v1/team-enro
 from the same approved organization portal origin. The code expires in 24 hours. Acceptance
 binds the invited email and selected role to a new identity and requires normal password and
 email OTP sign-in afterward. Existing identities retain their credentials and cannot redeem
-this new-account flow. The team invitation migration must be applied before deploying these
-routes. Portal UI and acceptance forms are separate frontend work.
+this new-account flow. Acceptance replaces a matching directory record in the same transaction,
+preserving its name and phone. Apply the team invitation, contact fields, and employee roster
+migrations before deploying these routes.
 
 #### Team profile photos
 
