@@ -481,7 +481,7 @@ describe('tenant security boundary (offline adapters, real guards and services)'
 		await invitations().expect(403);
 	});
 
-	it('rejects profile edits without CSRF and rejects invalid phone numbers', async () => {
+	it('rejects profile edits without CSRF, invalid phone numbers and email updates', async () => {
 		const profile = () =>
 			request(app.getHttpServer())
 				.patch(`/api/v1/owner/organizations/team/members/${MEMBERSHIP}/profile`)
@@ -493,6 +493,13 @@ describe('tenant security boundary (offline adapters, real guards and services)'
 			.set('x-owner-csrf-token', TOKEN)
 			.field('expectedVersion', '1')
 			.field('phoneNumber', 'not a number')
+			.expect(400);
+		await profile()
+			.set('x-owner-csrf-token', TOKEN)
+			.field('expectedVersion', '1')
+			.field('displayName', 'Updated name')
+			.field('phoneNumber', '+250788123456')
+			.field('email', 'replacement@example.com')
 			.expect(400);
 	});
 
