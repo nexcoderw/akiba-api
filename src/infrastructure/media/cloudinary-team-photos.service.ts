@@ -16,17 +16,20 @@ async function boundedBody(response: Response, maximum: number): Promise<Buffer>
 	const chunks: Uint8Array[] = [];
 	let bytes = 0;
 	try {
-		while (true) {
-			const chunk = await reader.read();
-			if (chunk.done) return Buffer.concat(chunks);
+		for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
 			bytes += chunk.value.length;
 			if (bytes > maximum) throw new ApiProblemException('SERVICE_UNAVAILABLE');
 			chunks.push(chunk.value);
 		}
 	} finally {
-		await reader.cancel().catch(() => undefined);
+		try {
+			await reader.cancel();
+		} catch {
+			// Keep the original read error if the stream has already failed.
+		}
 		reader.releaseLock();
 	}
+	return Buffer.concat(chunks);
 }
 
 @Injectable()
@@ -34,7 +37,7 @@ export class CloudinaryTeamPhotosService {
 	constructor(private readonly config: ConfigService<EnvironmentVariables, true>) {}
 
 	isConfigured(): boolean {
-		return Boolean(this.config.get('TEAM_PHOTO_CLOUDINARY', { infer: true }));
+		return this.config.get('TEAM_PHOTO_CLOUDINARY', { infer: true }) !== null;
 	}
 
 	async upload(publicId: string, jpeg: Buffer): Promise<void> {
