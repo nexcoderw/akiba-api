@@ -116,7 +116,7 @@ export class OrganizationTeamController {
 	@Throttle({ default: { limit: 10, ttl: 60_000 } })
 	@UseInterceptors(
 		FileInterceptor('photo', {
-			limits: { fileSize: MAX_TEAM_PHOTO_BYTES, files: 1, fields: 3, fieldSize: 32 },
+			limits: { fileSize: MAX_TEAM_PHOTO_BYTES, files: 1, fields: 4, fieldSize: 640 },
 		}),
 	)
 	@ApiConsumes('multipart/form-data')
@@ -126,13 +126,14 @@ export class OrganizationTeamController {
 			required: ['expectedVersion', 'phoneNumber'],
 			properties: {
 				expectedVersion: { type: 'string' },
+				displayName: { type: 'string', minLength: 1, maxLength: 160 },
 				phoneNumber: { type: 'string', description: 'International format, or empty to clear.' },
 				removePhoto: { type: 'string', enum: ['true', 'false'] },
 				photo: { type: 'string', format: 'binary' },
 			},
 		},
 	})
-	@ApiOperation({ summary: 'Update an eligible team member’s phone number and photo' })
+	@ApiOperation({ summary: 'Update an eligible team member’s name, phone number and photo' })
 	@ApiNoContentResponse()
 	updateProfile(
 		@Req() request: OwnerRequest,
