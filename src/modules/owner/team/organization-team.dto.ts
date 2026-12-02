@@ -33,6 +33,12 @@ export class InviteTeammateDto {
 	@Length(1, 160)
 	displayName!: string;
 
+	@ApiPropertyOptional({ description: 'International phone number, including + and country code.' })
+	@IsOptional()
+	@IsString()
+	@Matches(/^[+][1-9][0-9]{6,14}$/u)
+	phoneNumber?: string;
+
 	@ApiProperty({ format: 'uuid' })
 	@IsUUID()
 	roleId!: string;
@@ -67,6 +73,12 @@ export class UpdateTeamProfileDto {
 	@IsString()
 	@Matches(/^[1-9][0-9]{0,9}$/u)
 	expectedVersion!: string;
+
+	@ApiPropertyOptional({ maxLength: 160 })
+	@IsOptional()
+	@IsString()
+	@Length(1, 160)
+	displayName?: string;
 
 	@ApiProperty({ description: 'International phone number, or an empty string to clear it.' })
 	@IsString()
