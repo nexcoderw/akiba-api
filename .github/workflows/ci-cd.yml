@@ -70,6 +70,10 @@ jobs:
             echo "::error title=Incompatible Akiba database revision::akiba-db-revision.txt must contain the reviewed team member profiles migration."
             exit 1
           fi
+          if [[ ! -f db/prisma/migrations/20261202160000_organization_team_contact_fields/migration.sql ]]; then
+            echo "::error title=Incompatible Akiba database revision::akiba-db-revision.txt must contain the reviewed team contact fields migration."
+            exit 1
+          fi
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
