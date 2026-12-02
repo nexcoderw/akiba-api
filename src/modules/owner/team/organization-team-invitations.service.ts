@@ -123,10 +123,10 @@ export class OrganizationTeamInvitationsService {
 				const [created] = await tx.$queryRaw<{ createdAt: Date }[]>`
 					INSERT INTO public.organization_team_invitations
 						(id, organization_id, role_id, role_version, invited_by_membership_id,
-						 email, display_name, portal_origin, token_digest, status, expires_at)
+						 email, display_name, phone_number, portal_origin, token_digest, status, expires_at)
 					VALUES (${id}::uuid, ${context.organizationId}::uuid, ${input.roleId}::uuid,
 						${role.authorizationVersion}, ${context.membershipId}::uuid, ${email}::citext,
-						${displayName}, ${origin}, ${digest}, 'queued', ${expiresAt})
+						${displayName}, ${input.phoneNumber ?? null}, ${origin}, ${digest}, 'queued', ${expiresAt})
 					ON CONFLICT (organization_id, email) WHERE status IN ('queued', 'sent') DO NOTHING
 					RETURNING created_at AS "createdAt"
 				`;
@@ -229,9 +229,9 @@ export class OrganizationTeamInvitationsService {
 				const now = new Date();
 				await this.requireRoles(tx, organizationId, now, 'TEAM_INVITATION_INVALID');
 				const [eligible] = await tx.$queryRaw<
-					{ issuerMembershipId: string; issuerUserId: string }[]
+					{ issuerMembershipId: string; issuerUserId: string; phoneNumber: string | null }[]
 				>`
-				SELECT m.id AS "issuerMembershipId", u.id AS "issuerUserId"
+				SELECT m.id AS "issuerMembershipId", u.id AS "issuerUserId", i.phone_number AS "phoneNumber"
 				FROM public.organization_team_invitations i
 				JOIN public.organization_roles r ON r.id = i.role_id AND r.organization_id = i.organization_id
 				JOIN public.organization_memberships m ON m.id = i.invited_by_membership_id
@@ -265,7 +265,13 @@ export class OrganizationTeamInvitationsService {
 					select: { id: true, identityVersion: true },
 				});
 				const member = await tx.organizationMembership.create({
-					data: { organizationId, userId: user.id, status: 'ACTIVE', activatedAt: now },
+					data: {
+						organizationId,
+						userId: user.id,
+						phoneNumber: eligible.phoneNumber,
+						status: 'ACTIVE',
+						activatedAt: now,
+					},
 					select: { id: true },
 				});
 				await tx.organizationMembershipRole.create({
@@ -288,7 +294,8 @@ export class OrganizationTeamInvitationsService {
 				});
 				const consumed = await tx.$executeRaw`
 				UPDATE public.organization_team_invitations
-				SET status = 'accepted', accepted_at = ${now}, accepted_membership_id = ${member.id}::uuid
+				SET status = 'accepted', accepted_at = ${now}, accepted_membership_id = ${member.id}::uuid,
+					phone_number = NULL
 				WHERE id = ${proof.id}::uuid AND organization_id = ${organizationId}::uuid
 					AND status = 'sent' AND expires_at > ${now}
 			`;
