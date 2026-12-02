@@ -97,6 +97,20 @@ export class OrganizationTeamInvitationsService {
 				this.requireEnrollment();
 				const now = new Date();
 				await this.requireRoles(tx, context.organizationId, now);
+				const organizationId = context.organizationId;
+				const employee = await tx.organizationEmployee.findFirst({
+					where: { organizationId, email },
+					select: { id: true, displayName: true, phoneNumber: true },
+				});
+				if (input.employeeId && employee?.id !== input.employeeId)
+					throw new ApiProblemException('RESOURCE_NOT_FOUND');
+				const membership = await tx.organizationMembership.findFirst({
+					where: { organizationId, user: { email } },
+					select: { id: true },
+				});
+				if (membership) throw new ApiProblemException('RESOURCE_CONFLICT');
+				const invitationName = employee?.displayName ?? displayName;
+				const invitationPhone = employee ? employee.phoneNumber : (input.phoneNumber ?? null);
 				const role = await tx.organizationRole.findFirst({
 					where: {
 						...this.access.resourceWhere(context, input.roleId),
@@ -126,7 +140,7 @@ export class OrganizationTeamInvitationsService {
 						 email, display_name, phone_number, portal_origin, token_digest, status, expires_at)
 					VALUES (${id}::uuid, ${context.organizationId}::uuid, ${input.roleId}::uuid,
 						${role.authorizationVersion}, ${context.membershipId}::uuid, ${email}::citext,
-						${displayName}, ${input.phoneNumber ?? null}, ${origin}, ${digest}, 'queued', ${expiresAt})
+						${invitationName}, ${invitationPhone}, ${origin}, ${digest}, 'queued', ${expiresAt})
 					ON CONFLICT (organization_id, email) WHERE status IN ('queued', 'sent') DO NOTHING
 					RETURNING created_at AS "createdAt"
 				`;
@@ -134,7 +148,7 @@ export class OrganizationTeamInvitationsService {
 				return {
 					id,
 					email,
-					displayName,
+					displayName: invitationName,
 					roleId: input.roleId,
 					createdAt: created.createdAt,
 					expiresAt,
@@ -252,10 +266,14 @@ export class OrganizationTeamInvitationsService {
 					)
 			`;
 				if (!eligible) throw new ApiProblemException('TEAM_INVITATION_INVALID');
+				const employee = await tx.organizationEmployee.findFirst({
+					where: { organizationId, email: proof.email },
+					select: { id: true, displayName: true, phoneNumber: true },
+				});
 				const user = await tx.user.create({
 					data: {
 						email: proof.email,
-						displayName: proof.displayName,
+						displayName: employee?.displayName ?? proof.displayName,
 						status: 'ACTIVE',
 						emailVerifiedAt: now,
 						passwordCredential: {
@@ -266,9 +284,10 @@ export class OrganizationTeamInvitationsService {
 				});
 				const member = await tx.organizationMembership.create({
 					data: {
+						id: employee?.id,
 						organizationId,
 						userId: user.id,
-						phoneNumber: eligible.phoneNumber,
+						phoneNumber: employee ? employee.phoneNumber : eligible.phoneNumber,
 						status: 'ACTIVE',
 						activatedAt: now,
 					},
@@ -300,6 +319,9 @@ export class OrganizationTeamInvitationsService {
 					AND status = 'sent' AND expires_at > ${now}
 			`;
 				if (consumed !== 1) throw new ApiProblemException('TEAM_INVITATION_INVALID');
+				if (employee) {
+					await tx.organizationEmployee.deleteMany({ where: { organizationId, id: employee.id } });
+				}
 				const actor = { actorKind: 'enrollment' as const, actorUserId: user.id, requestId };
 				for (const action of ['identity_created', 'email_verified', 'password_created'] as const) {
 					await recordIdentityEvent(tx, actor, {
