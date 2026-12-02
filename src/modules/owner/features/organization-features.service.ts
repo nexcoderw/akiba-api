@@ -142,17 +142,17 @@ export class OrganizationFeaturesService {
 		const { organizationId } = context;
 		return this.run(context, reports, permission.reportsRead, async (tx, _grants, now) => {
 			const windowStart = new Date(now.getTime() - 30 * day);
-			const [memberships, activeCustomRoles, accessEvents] = await Promise.all([
-				tx.organizationMembership.groupBy({
-					by: ['status'],
-					where: { organizationId },
-					_count: { _all: true },
-				}),
-				tx.organizationRole.count({ where: { organizationId, isSystem: false, isActive: true } }),
-				tx.organizationAuthorizationAuditEvent.count({
-					where: { organizationId, occurredAt: { gte: windowStart, lte: now } },
-				}),
-			]);
+			const memberships = await tx.organizationMembership.groupBy({
+				by: ['status'],
+				where: { organizationId },
+				_count: { _all: true },
+			});
+			const activeCustomRoles = await tx.organizationRole.count({
+				where: { organizationId, isSystem: false, isActive: true },
+			});
+			const accessEvents = await tx.organizationAuthorizationAuditEvent.count({
+				where: { organizationId, occurredAt: { gte: windowStart, lte: now } },
+			});
 			return {
 				windowStart,
 				asOf: now,
