@@ -22,12 +22,7 @@ export class TeamPageQuery {
 	after?: string;
 }
 
-export class InviteTeammateDto {
-	@ApiProperty({ format: 'email', maxLength: 254 })
-	@IsEmailIdentity()
-	@Length(3, 254)
-	email!: string;
-
+class TeamContactDetailsDto {
 	@ApiProperty({ maxLength: 160 })
 	@IsString()
 	@Length(1, 160)
@@ -38,10 +33,32 @@ export class InviteTeammateDto {
 	@IsString()
 	@Matches(/^[+][1-9][0-9]{6,14}$/u)
 	phoneNumber?: string;
+}
 
+export class CreateTeamEmployeeDto extends TeamContactDetailsDto {
+	@ApiProperty({ format: 'email', maxLength: 254 })
+	@IsEmailIdentity()
+	@Length(3, 254)
+	email!: string;
+}
+
+export class UpdateTeamEmployeeDto extends TeamContactDetailsDto {
+	@ApiProperty({ minimum: 1, maximum: 2_147_483_646 })
+	@IsInt()
+	@Min(1)
+	@Max(2_147_483_646)
+	expectedVersion!: number;
+}
+
+export class InviteTeammateDto extends CreateTeamEmployeeDto {
 	@ApiProperty({ format: 'uuid' })
 	@IsUUID()
 	roleId!: string;
+
+	@ApiPropertyOptional({ format: 'uuid' })
+	@IsOptional()
+	@IsUUID()
+	employeeId?: string;
 }
 
 export class AcceptTeamInvitationDto {
@@ -101,8 +118,8 @@ export class TeamMemberDto {
 	@ApiProperty()
 	displayName!: string;
 
-	@ApiProperty({ enum: ['PENDING', ...membershipStatuses] })
-	status!: 'PENDING' | (typeof membershipStatuses)[number];
+	@ApiProperty({ enum: ['PENDING', 'DIRECTORY_ONLY', ...membershipStatuses] })
+	status!: 'PENDING' | 'DIRECTORY_ONLY' | (typeof membershipStatuses)[number];
 
 	@ApiProperty()
 	version!: number;
