@@ -38,6 +38,8 @@ export class OrganizationTeamService {
 						id: true,
 						status: true,
 						authorizationVersion: true,
+						phoneNumber: true,
+						photoPublicId: true,
 						user: { select: { email: true, displayName: true } },
 						roles: {
 							where: { organizationRole: { key: 'owner', isSystem: true, isActive: true } },
@@ -53,6 +55,8 @@ export class OrganizationTeamService {
 					email: row.user.email,
 					displayName: row.user.displayName,
 					isOwner: row.roles.length > 0,
+					phoneNumber: row.phoneNumber,
+					hasPhoto: row.photoPublicId !== null,
 				}));
 				return { items, next: rows.length > PAGE_SIZE ? (items.at(-1)?.id ?? null) : null };
 			},
