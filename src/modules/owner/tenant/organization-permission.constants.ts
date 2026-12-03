@@ -13,6 +13,9 @@ export const ORGANIZATION_PERMISSION = Object.freeze({
 	branchesCreate: 'organization.branches.create',
 	branchesArchive: 'organization.branches.archive',
 	auditExport: 'organization.audit.export',
+	businessAuditRead: 'organization.audit.business.read',
+	catalogRead: 'organization.catalog.read',
+	catalogManage: 'organization.catalog.manage',
 } as const);
 
 export type OrganizationPermission =
