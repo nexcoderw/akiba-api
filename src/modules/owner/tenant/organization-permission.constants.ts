@@ -16,6 +16,8 @@ export const ORGANIZATION_PERMISSION = Object.freeze({
 	businessAuditRead: 'organization.audit.business.read',
 	catalogRead: 'organization.catalog.read',
 	catalogManage: 'organization.catalog.manage',
+	stockRead: 'organization.stock.read',
+	stockManage: 'organization.stock.manage',
 } as const);
 
 export type OrganizationPermission =

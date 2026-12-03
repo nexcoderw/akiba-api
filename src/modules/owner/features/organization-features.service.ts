@@ -109,6 +109,11 @@ export class OrganizationFeaturesService {
 			branches,
 			permission.branchesArchive,
 			async (tx, _grants, now) => {
+				const balance = await tx.organizationStockBalance.findFirst({
+					where: { organizationId: context.organizationId, branchId: id, quantity: { gt: 0 } },
+					select: { productId: true },
+				});
+				if (balance) throw new ApiProblemException('STOCK_RESOURCE_CONFLICT');
 				const archived = await tx.organizationBranch.updateMany({
 					where: { organizationId: context.organizationId, id, archivedAt: null },
 					data: { archivedAt: now },

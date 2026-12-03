@@ -137,6 +137,14 @@ export class OrganizationCatalogService {
 				const inputData = inputValues(input);
 				const delta = changes(values(current), values(inputData));
 				if (!Object.keys(delta).length) return;
+				if (current.kind !== inputData.kind || current.unit !== inputData.unit) {
+					await this.lockItem(tx, context.organizationId, id);
+					const movement = await tx.organizationStockMovement.findFirst({
+						where: { organizationId: context.organizationId, productId: id },
+						select: { id: true },
+					});
+					if (movement) throw new ApiProblemException('STOCK_RESOURCE_CONFLICT');
+				}
 				const updated = await tx.organizationCatalogItem.updateMany({
 					where: { ...where, version: input.expectedVersion, archivedAt: null },
 					data: { ...inputData, version: { increment: 1 } },
@@ -159,8 +167,15 @@ export class OrganizationCatalogService {
 			permission.catalogManage,
 			async (tx) => {
 				const where = { organizationId: context.organizationId, id };
-				const item = await tx.organizationCatalogItem.findFirst({ where, select: { name: true } });
+				const [item] = await this.lockItem(tx, context.organizationId, id);
 				if (!item) throw new ApiProblemException('RESOURCE_NOT_FOUND');
+				if (item.archivedAt || item.version !== version)
+					throw new ApiProblemException('PRECONDITION_FAILED');
+				const balance = await tx.organizationStockBalance.findFirst({
+					where: { organizationId: context.organizationId, productId: id, quantity: { gt: 0 } },
+					select: { branchId: true },
+				});
+				if (balance) throw new ApiProblemException('STOCK_RESOURCE_CONFLICT');
 				const updated = await tx.organizationCatalogItem.updateMany({
 					where: { ...where, version, archivedAt: null },
 					data: { archivedAt: new Date(), version: { increment: 1 } },
@@ -211,6 +226,17 @@ export class OrganizationCatalogService {
 			const page = events.slice(0, pageSize);
 			return { events: page, next: events.length > pageSize ? (page.at(-1)?.id ?? null) : null };
 		});
+	}
+
+	private lockItem(
+		tx: Prisma.TransactionClient,
+		organizationId: string,
+		id: string,
+	): Promise<Pick<Item, 'name' | 'archivedAt' | 'version'>[]> {
+		return tx.$queryRaw<Pick<Item, 'name' | 'archivedAt' | 'version'>[]>`
+			SELECT name, archived_at AS "archivedAt", version FROM public.organization_catalog_items
+			WHERE organization_id = ${organizationId}::uuid AND id = ${id}::uuid FOR UPDATE
+		`;
 	}
 
 	private async run<T>(

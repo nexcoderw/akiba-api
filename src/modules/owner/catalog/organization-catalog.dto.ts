@@ -19,6 +19,9 @@ export const catalogActions = [
 	'catalog_item_created',
 	'catalog_item_edited',
 	'catalog_item_archived',
+	'stock_received',
+	'stock_issued',
+	'stock_transferred',
 ] as const;
 
 export class CatalogPageQuery {

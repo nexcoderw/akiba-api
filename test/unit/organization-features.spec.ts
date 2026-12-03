@@ -34,9 +34,11 @@ function fixture(keys: string[], grants: OrganizationPermission[]) {
 	const memberships = jest.fn<(args: unknown) => Promise<unknown>>().mockResolvedValue([]);
 	const rolesCount = jest.fn<(args: unknown) => Promise<number>>().mockResolvedValue(5);
 	const eventsCount = jest.fn<(args: unknown) => Promise<number>>().mockResolvedValue(7);
+	const stock = jest.fn<(args: unknown) => Promise<unknown>>().mockResolvedValue(null);
 	const transaction = {
 		$queryRaw: query,
 		organizationBranch: { findMany: branches, updateMany: archive },
+		organizationStockBalance: { findFirst: stock },
 		organizationMembership: { groupBy: memberships },
 		organizationRole: { count: rolesCount },
 		organizationAuthorizationAuditEvent: {
@@ -69,6 +71,7 @@ function fixture(keys: string[], grants: OrganizationPermission[]) {
 		service,
 		branches,
 		archive,
+		stock,
 		audit,
 		events,
 		findCursor,
@@ -149,6 +152,19 @@ describe('organization plan features', () => {
 				action: 'branch_archived',
 			},
 		});
+	});
+
+	it('keeps a branch with stock available for outgoing movements', async () => {
+		const { service, stock, archive, audit } = fixture(
+			['organization.branches'],
+			[permission.branchesArchive],
+		);
+		stock.mockResolvedValueOnce({ productId: branchId });
+		await expect(service.archiveBranch(context, branchId)).rejects.toMatchObject({
+			publicCode: 'STOCK_RESOURCE_CONFLICT',
+		});
+		expect(archive).not.toHaveBeenCalled();
+		expect(audit).not.toHaveBeenCalled();
 	});
 
 	it('uses tenant predicates for every aggregate and bounds the event period', async () => {
