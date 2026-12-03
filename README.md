@@ -1028,8 +1028,9 @@ before deploying these routes.
 `GET /api/v1/owner/organizations/inventory/:productId` returns branch balances and movement
 history in independently paginated sets of up to 25. Both require `organization.stock.read`.
 `POST /api/v1/owner/organizations/inventory/:productId/movements` requires
-`organization.stock.manage`. Post a receipt, issue, or transfer with a UUID operation ID,
-branch codes, a reason, and a positive decimal quantity with up to three fractional digits.
+`organization.stock.manage`. Post a receipt, issue, transfer, or waste movement with a UUID
+operation ID, branch codes, a reason, and a positive decimal quantity with up to three fractional
+digits.
 
 Posting requires an active product and active branches. A transfer debits one branch and
 credits another in the same transaction. The ledger, balances, and actor-attributed audit
@@ -1041,6 +1042,29 @@ and unit. Create branches through the existing Branches feature.
 Apply the reviewed stock migration before deploying the API. On development, verify receipts,
 concurrent issues, insufficient stock, transfers, replays, and rejected cross-organization IDs
 with synthetic records before rolling out the portal.
+
+#### Expiry, low stock, and waste
+
+Receipts may carry an `expiresOn` date. A lot groups stock for the same product, branch, and expiry
+date. Earlier eligible dates are used first for issues and transfers, followed by undated stock.
+Transfers preserve the dates. Stock stays usable through its expiry date in Kigali and becomes
+unavailable for issues and transfers the following day. Existing balances start as undated stock.
+
+Post `kind: "waste"` with a source branch and a reason to discard stock. Supply `expiresOn` to
+discard that dated lot, or omit it for undated stock. Waste reduces the on-hand balance and
+records the verified actor, reason, quantity, branch, and selected expiry. Expiry allocations share
+the movement’s transaction and are append-only. Reuse the operation ID on an uncertain submission.
+
+Use `PATCH /api/v1/owner/organizations/inventory/:productId/threshold` with a branch code and
+a decimal-string `quantity` to configure low stock for that branch. Send `null` to clear it.
+The `GET /api/v1/owner/organizations/inventory/alerts` view shows balances at or below the
+threshold, excluding expired stock from usable stock, and highlights lots expiring within 30 days.
+Alerts are shown in the portal. Threshold edits are audited and require `organization.stock.manage`.
+
+Review and apply the expiry migration before deploying this API. Drain Phase 2 API instances before
+enabling dated stock so all writers use expiry-aware allocation. Once dated stock exists, keep
+expiry-aware stock writers in place during any rollback. Verify date boundaries, transfers, expiry
+allocation, waste, and threshold changes on the approved development branch before rollout.
 
 ### Organization plan features
 
