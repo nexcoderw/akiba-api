@@ -35,27 +35,20 @@ function fixture(canPost = true) {
 		.fn<(args: { data: { requestHash: string } }) => Promise<{ count: number }>>()
 		.mockResolvedValue({ count: 1 });
 	const previous = jest.fn<() => Promise<{ requestHash: string } | null>>().mockResolvedValue(null);
-	const balance = jest
-		.fn<() => Promise<{ quantity: Prisma.Decimal } | null>>()
-		.mockResolvedValue(null);
+	const balance = jest.fn<() => Promise<{ quantity: Prisma.Decimal } | null>>();
+	balance.mockResolvedValue(null);
 	const save = jest.fn<(args: unknown) => Promise<unknown>>().mockResolvedValue({});
 	const audit = jest.fn<(...args: unknown[]) => Promise<void>>().mockResolvedValue(undefined);
 	const branches = jest.fn<(args: unknown) => Promise<unknown>>().mockResolvedValue([
 		{ id: sourceId, code: 'source' },
 		{ id: destinationId, code: 'destination' },
 	]);
+	const query = jest.fn<() => Promise<unknown>>();
+	query.mockResolvedValue([
+		{ id: organizationId, name: 'Fictional item', unit: 'kg', kind: 'product', archivedAt: null },
+	]);
 	const tx = {
-		$queryRaw: jest
-			.fn<() => Promise<unknown>>()
-			.mockResolvedValue([
-				{
-					id: organizationId,
-					name: 'Fictional item',
-					unit: 'kg',
-					kind: 'product',
-					archivedAt: null,
-				},
-			]),
+		$queryRaw: query,
 		organizationStockMovement: { findUnique: previous, createMany: insert },
 		organizationStockBalance: { findUnique: balance, upsert: save },
 		organizationBranch: { findMany: branches },
