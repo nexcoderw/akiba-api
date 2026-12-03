@@ -46,12 +46,14 @@ describe('synthetic inventory dataset', () => {
 		expect(balances).toHaveLength(expected.size);
 		for (const { sku, branch, onHand, lots } of balances) {
 			const total = toUnits(onHand);
+			const datedTotal = lots.reduce((sum, lot) => sum + toUnits(lot.quantity), 0);
 			expect(total).toBe(expected.get(`${sku}:${branch}`));
-			expect(lots.reduce((sum, lot) => sum + toUnits(lot.quantity), 0)).toBeLessThanOrEqual(total);
+			expect(datedTotal).toBeLessThanOrEqual(total);
 		}
-		expect(balances.some(({ lots }) => lots.some(({ expiresOn }) => expiresOn < '2026-12-03'))).toBe(
-			true,
+		const hasExpiredLots = balances.some(({ lots }) =>
+			lots.some(({ expiresOn }) => expiresOn < '2026-12-03'),
 		);
+		expect(hasExpiredLots).toBe(true);
 	});
 
 	it.each(['2026-02-30', '2026-01-31', '2027-01-01', '2026-1-01'])(
