@@ -107,8 +107,13 @@ npm test
 npm run build
 ```
 
-Run `npm run start:dev` only after configuring the development environment. The API never applies
-migrations at startup. Agents edit and inspect files; humans execute checks and Git writes.
+Run `npm run start:dev` only after configuring the development environment and checking its migration
+status in `akiba-db`. Before listening, the API checks for the catalog, business audit, stock, and
+expiry tables through its configured database pool. If startup logs `startup.inventory_schema_missing`,
+verify the API's pooled endpoint matches the environment selected in `akiba-db`, then review and deploy
+the pending migrations through that repository. The startup check only inspects relation presence.
+Apply migrations separately and use `migration:check` to review schema drift. Agents edit and inspect
+files; humans execute checks and Git writes.
 
 ## Render build and runtime
 

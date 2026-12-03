@@ -1,11 +1,16 @@
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { PrismaService } from '@nexcoderw/akiba-db';
 
 import { configureApplication } from './app-bootstrap.js';
 import { AppModule } from './app.module.js';
 import { SanitizedLogger } from './common/logging/sanitized-logger.js';
 import type { EnvironmentVariables } from './config/environment.types.js';
+import {
+	InventorySchemaMissingError,
+	verifyInventorySchema,
+} from './infrastructure/database/inventory-schema.js';
 
 async function bootstrap(): Promise<void> {
 	const logger = new SanitizedLogger();
@@ -25,12 +30,19 @@ async function bootstrap(): Promise<void> {
 			BODY_LIMIT_BYTES: config.get('BODY_LIMIT_BYTES', { infer: true }),
 			TRUST_PROXY_CIDRS: config.get('TRUST_PROXY_CIDRS', { infer: true }),
 		});
+		await application.init();
+		await verifyInventorySchema(application.get(PrismaService));
 		await application.listen(
 			config.get('PORT', { infer: true }),
 			config.get('HOST', { infer: true }),
 		);
-	} catch {
-		logger.error({ event: 'startup.failed' });
+	} catch (error) {
+		logger.error({
+			event:
+				error instanceof InventorySchemaMissingError
+					? 'startup.inventory_schema_missing'
+					: 'startup.failed',
+		});
 		try {
 			await application?.close();
 		} catch {
