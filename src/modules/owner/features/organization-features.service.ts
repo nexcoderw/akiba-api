@@ -5,6 +5,7 @@ import { type Prisma, TenantTransactionService } from '@nexcoderw/akiba-db';
 
 import { ApiProblemException } from '../../../common/errors/api-problem.exception.js';
 import {
+	ADVANCED_REPORTS_FEATURE,
 	organizationFeatureKeys,
 	ROLES_MANAGEMENT_FEATURE,
 } from '../../subscriptions/subscription-entitlements.js';
@@ -17,7 +18,6 @@ import { TenantAuthorizationService } from '../tenant/tenant-authorization.servi
 import type { TenantSecurityContext } from '../tenant/tenant-security-context.js';
 
 const branches = 'organization.branches';
-const reports = 'organization.advanced_reports';
 const audit = 'organization.audit_exports';
 const branchFields = { id: true, name: true, code: true, archivedAt: true } as const;
 const day = 86_400_000;
@@ -145,27 +145,32 @@ export class OrganizationFeaturesService {
 
 	readReport(context: TenantSecurityContext) {
 		const { organizationId } = context;
-		return this.run(context, reports, permission.reportsRead, async (tx, _grants, now) => {
-			const windowStart = new Date(now.getTime() - 30 * day);
-			const memberships = await tx.organizationMembership.groupBy({
-				by: ['status'],
-				where: { organizationId },
-				_count: { _all: true },
-			});
-			const activeCustomRoles = await tx.organizationRole.count({
-				where: { organizationId, isSystem: false, isActive: true },
-			});
-			const accessEvents = await tx.organizationAuthorizationAuditEvent.count({
-				where: { organizationId, occurredAt: { gte: windowStart, lte: now } },
-			});
-			return {
-				windowStart,
-				asOf: now,
-				memberships: memberships.map(({ status, _count }) => ({ status, count: _count._all })),
-				activeCustomRoles,
-				accessEvents,
-			};
-		});
+		return this.run(
+			context,
+			ADVANCED_REPORTS_FEATURE,
+			permission.reportsRead,
+			async (tx, _grants, now) => {
+				const windowStart = new Date(now.getTime() - 30 * day);
+				const memberships = await tx.organizationMembership.groupBy({
+					by: ['status'],
+					where: { organizationId },
+					_count: { _all: true },
+				});
+				const activeCustomRoles = await tx.organizationRole.count({
+					where: { organizationId, isSystem: false, isActive: true },
+				});
+				const accessEvents = await tx.organizationAuthorizationAuditEvent.count({
+					where: { organizationId, occurredAt: { gte: windowStart, lte: now } },
+				});
+				return {
+					windowStart,
+					asOf: now,
+					memberships: memberships.map(({ status, _count }) => ({ status, count: _count._all })),
+					activeCustomRoles,
+					accessEvents,
+				};
+			},
+		);
 	}
 
 	readAudit(context: TenantSecurityContext, after?: string) {
