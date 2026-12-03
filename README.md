@@ -1048,6 +1048,22 @@ Apply the reviewed stock migration before deploying the API. On development, ver
 concurrent issues, insufficient stock, transfers, replays, and rejected cross-organization IDs
 with synthetic records before rolling out the portal.
 
+#### Synthetic inventory dataset
+
+Preview the January through December 3, 2026 demo dataset offline, then export it for review:
+
+```bash
+npm run --silent inventory:demo -- --through 2026-12-03
+npm run --silent inventory:demo -- --through 2026-12-03 --json > /tmp/akiba-inventory-demo.json
+```
+
+The generator produces 250 products, 1,000 receipts, and 1,250 issues across three fictional branch
+codes. It replays movements in order and includes expected on-hand quantities and dated lots for
+reconciliation. Day and month boundaries use Kigali time. Keep the exact `--through` date when
+regenerating an export so its movement IDs stay stable. The JSON is synthetic input for a future
+development import. It contains no organization IDs, operator IDs, credentials, or audit events,
+and the generator never loads database settings or writes database rows.
+
 #### Expiry, low stock, and waste
 
 Receipts may carry an `expiresOn` date. A lot groups stock for the same product, branch, and expiry
