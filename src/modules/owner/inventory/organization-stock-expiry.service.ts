@@ -28,7 +28,7 @@ export const expiryFields: Prisma.Sql = Prisma.sql`
 	COALESCE(balance.quantity - expiry.expired <= balance.low_stock_threshold, false) AS "lowStock"
 `;
 
-type Allocation = {
+interface Allocation {
 	organizationId: string;
 	productId: string;
 	movementId: string;
@@ -38,7 +38,7 @@ type Allocation = {
 	expiresOn: string | null;
 	kind: StockKind;
 	quantity: Prisma.Decimal;
-};
+}
 
 @Injectable()
 export class OrganizationStockExpiryService {
