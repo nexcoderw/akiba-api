@@ -1022,6 +1022,26 @@ actor and changed fields in the same transaction. The history supports prefix se
 actor, action filters, and date filters in Kigali time. Apply the reviewed catalog migration
 before deploying these routes.
 
+### Organization inventory
+
+`GET /api/v1/owner/organizations/inventory` finds active products by name or SKU.
+`GET /api/v1/owner/organizations/inventory/:productId` returns branch balances and movement
+history in independently paginated sets of up to 25. Both require `organization.stock.read`.
+`POST /api/v1/owner/organizations/inventory/:productId/movements` requires
+`organization.stock.manage`. Post a receipt, issue, or transfer with a UUID operation ID,
+branch codes, a reason, and a positive decimal quantity with up to three fractional digits.
+
+Posting requires an active product and active branches. A transfer debits one branch and
+credits another in the same transaction. The ledger, balances, and actor-attributed audit
+entry commit together. Reusing an operation ID with the same actor and data confirms the
+original movement. Reusing it for a different request returns a conflict. Products and branches
+with remaining stock cannot be archived, and a product with movement history keeps its type
+and unit. Create branches through the existing Branches feature.
+
+Apply the reviewed stock migration before deploying the API. On development, verify receipts,
+concurrent issues, insufficient stock, transfers, replays, and rejected cross-organization IDs
+with synthetic records before rolling out the portal.
+
 ### Organization plan features
 
 Platform Admin can add Advanced reports, Branches and Audit log exports to a plan draft. Publish
