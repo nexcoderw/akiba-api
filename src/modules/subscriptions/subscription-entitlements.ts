@@ -1,6 +1,7 @@
 import { Prisma } from '@nexcoderw/akiba-db';
 
 export const ROLES_MANAGEMENT_FEATURE = 'organization.roles_management';
+export const ADVANCED_REPORTS_FEATURE = 'organization.advanced_reports';
 
 export interface SubscriptionAssignment {
 	id: string;

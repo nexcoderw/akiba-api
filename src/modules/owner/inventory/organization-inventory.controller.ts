@@ -20,6 +20,7 @@ import {
 	ApiOperation,
 	ApiTags,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 
 import {
 	AccessBoundary,
@@ -43,6 +44,13 @@ import {
 	StockThresholdInput,
 } from './organization-inventory.dto.js';
 import { OrganizationInventoryService } from './organization-inventory.service.js';
+import {
+	StockReconciliation,
+	StockReconciliationQuery,
+	StockReport,
+	StockReportQuery,
+} from './organization-stock-report.dto.js';
+import { OrganizationStockReportService } from './organization-stock-report.service.js';
 
 @ApiTags('Organization inventory')
 @ApiCookieAuth('owner-session')
@@ -53,6 +61,7 @@ export class OrganizationInventoryController {
 	constructor(
 		private readonly tenants: TenantAuthorizationService,
 		private readonly inventory: OrganizationInventoryService,
+		private readonly stockReports: OrganizationStockReportService,
 	) {}
 
 	@Get()
@@ -86,6 +95,36 @@ export class OrganizationInventoryController {
 		@Query() query: StockQuery,
 	): Promise<StockDetail> {
 		return this.inventory.read(this.tenants.fromRequest(request), productId, query);
+	}
+
+	@Get(':productId/report')
+	@Header('Cache-Control', 'no-store')
+	@TenantIdentityRead()
+	@Throttle({ default: { limit: 20, ttl: 60_000 } })
+	@ApiOperation({
+		summary: 'Summarize movement and waste for a product, branch, and Kigali date range',
+	})
+	@ApiOkResponse({ type: StockReport })
+	report(
+		@Req() request: OwnerRequest,
+		@Param('productId', new ParseUUIDPipe({ version: '4' })) productId: string,
+		@Query() query: StockReportQuery,
+	): Promise<StockReport> {
+		return this.stockReports.report(this.tenants.fromRequest(request), productId, query);
+	}
+
+	@Get(':productId/reconciliation')
+	@Header('Cache-Control', 'no-store')
+	@TenantIdentityRead()
+	@Throttle({ default: { limit: 20, ttl: 60_000 } })
+	@ApiOperation({ summary: 'Compare a branch balance and expiry lots with the stock ledger' })
+	@ApiOkResponse({ type: StockReconciliation })
+	reconcile(
+		@Req() request: OwnerRequest,
+		@Param('productId', new ParseUUIDPipe({ version: '4' })) productId: string,
+		@Query() query: StockReconciliationQuery,
+	): Promise<StockReconciliation> {
+		return this.stockReports.reconcile(this.tenants.fromRequest(request), productId, query);
 	}
 
 	@Post(':productId/movements')

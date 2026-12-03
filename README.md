@@ -1066,6 +1066,41 @@ enabling dated stock so all writers use expiry-aware allocation. Once dated stoc
 expiry-aware stock writers in place during any rollback. Verify date boundaries, transfers, expiry
 allocation, waste, and threshold changes on the approved development branch before rollout.
 
+#### Movement reports and reconciliation
+
+From **Inventory**, open a product and choose **Report** or **Reconcile** on a branch row.
+`GET /api/v1/owner/organizations/inventory/:productId/report` accepts `branch`, `from`, and `to`.
+Both dates are inclusive Kigali calendar dates and the range is limited to 90 days. This endpoint
+requires the Advanced reports entitlement and both `organization.stock.read` and
+`organization.reports.read`. The response separates receipts, issues, transfers into or out of
+the selected branch, and waste. Quantities and signed net change are decimal strings.
+
+`GET /api/v1/owner/organizations/inventory/:productId/reconciliation` accepts `branch` and an
+optional `after` expiry-date cursor. It requires `organization.stock.read`. It compares all
+committed movements and their expiry allocations with the recorded on-hand balance and dated lots
+in a single repeatable-read snapshot. The total mismatch count covers every date, and each page
+shows up to 25 mismatches. The endpoint compares system records and leaves quantities unchanged.
+Use a physical count and the audit history to investigate a discrepancy.
+
+**Release verification**
+
+1. Apply and verify the reviewed reporting index migration on the approved development database.
+   With representative synthetic stock volumes, capture `EXPLAIN (ANALYZE, BUFFERS)` for the
+   two stock movement directions using the same organization, product, branch, and date predicates
+   as the API. Capture the same scans without the time predicates for reconciliation. Review rows
+   scanned, chosen indexes, and execution time. Record endpoint response times with concurrent writers
+   and confirm the report endpoints return a safe temporary failure if the six-second SQL limit is hit.
+2. In development, receive 10 dated units and 5 undated units into branch A. Transfer 4 dated
+   units to B, issue 2 dated units from A, then discard 1 dated unit at B. The report should
+   show A net +9 and B net +3 when the date range includes all movements. Reconciliation should
+   show 9 on hand at A and 3 at B, with dated balances of 4 and 3 respectively. Verify a receipt
+   just before Kigali midnight appears only in its own date range, and verify both tenant
+   isolation and permission enforcement. A stock reader without Advanced reports can reconcile.
+3. Once those checks and CI pass, apply the reviewed DB migration, deploy the API, then roll out
+   the portal. Smoke-test the reports with an authorized account. Plan the index build for a window
+   that can accommodate a short write lock on the movement table. The new indexes can stay in place
+   if the portal or report API needs a rollback. Keep the Phase 3 expiry-aware stock writer active.
+
 ### Organization plan features
 
 Platform Admin can add Advanced reports, Branches and Audit log exports to a plan draft. Publish
