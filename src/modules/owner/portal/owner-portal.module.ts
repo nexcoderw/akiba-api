@@ -8,6 +8,7 @@ import { OrganizationFeaturesController } from '../features/organization-feature
 import { OrganizationFeaturesService } from '../features/organization-features.service.js';
 import { OrganizationInventoryController } from '../inventory/organization-inventory.controller.js';
 import { OrganizationInventoryService } from '../inventory/organization-inventory.service.js';
+import { OrganizationStockExpiryService } from '../inventory/organization-stock-expiry.service.js';
 import { OrganizationRolesController } from '../roles/organization-roles.controller.js';
 import { OrganizationRoleWorkspaceService } from '../roles/organization-role-workspace.service.js';
 import { TenantSecurityModule } from '../tenant/tenant-security.module.js';
@@ -31,6 +32,7 @@ import { OwnerPortalController } from './owner-portal.controller.js';
 		OrganizationFeaturesService,
 		OrganizationCatalogService,
 		OrganizationInventoryService,
+		OrganizationStockExpiryService,
 		OrganizationBusinessAuditService,
 	],
 })

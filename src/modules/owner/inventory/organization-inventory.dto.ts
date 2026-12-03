@@ -1,11 +1,22 @@
 import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
-import { IsIn, IsOptional, IsString, IsUUID, Length, Matches } from 'class-validator';
+import {
+	IsDateString,
+	IsIn,
+	IsOptional,
+	IsString,
+	IsUUID,
+	Length,
+	Matches,
+	ValidateIf,
+} from 'class-validator';
 
 import { CatalogPageQuery } from '../catalog/organization-catalog.dto.js';
 
-export const stockKinds = ['receipt', 'issue', 'transfer'] as const;
+export const stockKinds = ['receipt', 'issue', 'transfer', 'waste'] as const;
 export type StockKind = (typeof stockKinds)[number];
 const branchCode = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
+const calendarDay = /^(?!0000)[0-9]{4}-[0-9]{2}-[0-9]{2}$/u;
+const stockQuantity = /^(?:0|[1-9][0-9]{0,14})(?:\.[0-9]{1,3})?$/u;
 
 export class StockProductQuery extends PickType(CatalogPageQuery, ['after', 'q']) {}
 
@@ -43,6 +54,18 @@ export class StockQuery {
 	@Length(1, 48)
 	@Matches(branchCode)
 	branchAfter?: string;
+
+	@ApiPropertyOptional({ maxLength: 48 })
+	@IsOptional()
+	@Length(1, 48)
+	@Matches(branchCode)
+	lotBranch?: string;
+
+	@ApiPropertyOptional({ format: 'date' })
+	@IsOptional()
+	@Matches(calendarDay)
+	@IsDateString({ strict: true })
+	lotAfter?: string;
 }
 
 export class PostStockMovement {
@@ -73,8 +96,17 @@ export class PostStockMovement {
 		description: 'Positive decimal quantity with up to three fractional digits.',
 	})
 	@IsString()
-	@Matches(/^(?:0|[1-9][0-9]{0,14})(?:\.[0-9]{1,3})?$/u)
+	@Matches(stockQuantity)
 	quantity!: string;
+
+	@ApiPropertyOptional({
+		format: 'date',
+		description: 'Expiry date for a receipt or a dated waste movement.',
+	})
+	@IsOptional()
+	@Matches(calendarDay)
+	@IsDateString({ strict: true })
+	expiresOn?: string;
 
 	@ApiProperty({ maxLength: 160 })
 	@IsString()
@@ -84,7 +116,7 @@ export class PostStockMovement {
 	reason!: string;
 }
 
-class StockBranchView {
+export class StockBranchView {
 	@ApiProperty()
 	code!: string;
 
@@ -96,6 +128,80 @@ class StockBranchView {
 
 	@ApiProperty()
 	active!: boolean;
+
+	@ApiProperty()
+	usable!: string;
+
+	@ApiProperty()
+	expired!: string;
+
+	@ApiProperty()
+	expiring!: string;
+
+	@ApiProperty({ type: String, nullable: true })
+	threshold!: string | null;
+
+	@ApiProperty()
+	lowStock!: boolean;
+}
+
+export class StockThresholdInput {
+	@ApiProperty({ maxLength: 48 })
+	@Length(1, 48)
+	@Matches(branchCode)
+	branch!: string;
+
+	@ApiProperty({
+		type: String,
+		nullable: true,
+		description: 'Usable balance at or below which stock is low.',
+	})
+	@ValidateIf((_input: unknown, value: unknown) => value !== null)
+	@IsString()
+	@Matches(stockQuantity)
+	quantity!: string | null;
+}
+
+class StockExpiryLot {
+	@ApiProperty({ format: 'date' })
+	expiresOn!: string;
+
+	@ApiProperty()
+	quantity!: string;
+}
+
+export class StockAlertQuery {
+	@ApiPropertyOptional({ format: 'uuid' })
+	@IsOptional()
+	@IsUUID('4')
+	afterProduct?: string;
+
+	@ApiPropertyOptional({ format: 'uuid' })
+	@IsOptional()
+	@IsUUID('4')
+	afterBranch?: string;
+}
+
+class StockAlertView extends StockBranchView {
+	@ApiProperty({ format: 'uuid' })
+	productId!: string;
+
+	@ApiProperty({ format: 'uuid' })
+	branchId!: string;
+
+	@ApiProperty()
+	productName!: string;
+
+	@ApiProperty()
+	unit!: string;
+}
+
+export class StockAlertPage {
+	@ApiProperty({ type: [StockAlertView] })
+	items!: StockAlertView[];
+
+	@ApiProperty()
+	hasMore!: boolean;
 }
 
 class StockMovementView {
@@ -119,6 +225,12 @@ class StockMovementView {
 
 	@ApiProperty()
 	actorName!: string;
+
+	@ApiProperty({ type: String, format: 'date', nullable: true })
+	earliestExpiry!: string | null;
+
+	@ApiProperty()
+	datedQuantity!: string;
 
 	@ApiProperty({ type: String, format: 'date-time' })
 	occurredAt!: Date;
@@ -145,4 +257,10 @@ export class StockDetail {
 
 	@ApiProperty({ type: String, format: 'uuid', nullable: true })
 	nextMovement!: string | null;
+
+	@ApiProperty({ type: [StockExpiryLot] })
+	expiryLots!: StockExpiryLot[];
+
+	@ApiProperty({ type: String, format: 'date', nullable: true })
+	nextLot!: string | null;
 }

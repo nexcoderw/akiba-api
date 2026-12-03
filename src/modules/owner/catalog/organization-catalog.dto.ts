@@ -22,6 +22,8 @@ export const catalogActions = [
 	'stock_received',
 	'stock_issued',
 	'stock_transferred',
+	'stock_wasted',
+	'stock_threshold_changed',
 ] as const;
 
 export class CatalogPageQuery {

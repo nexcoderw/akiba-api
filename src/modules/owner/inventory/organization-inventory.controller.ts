@@ -6,6 +6,7 @@ import {
 	HttpCode,
 	Param,
 	ParseUUIDPipe,
+	Patch,
 	Post,
 	Query,
 	Req,
@@ -33,10 +34,13 @@ import { OrganizationTenantGuard } from '../tenant/organization-tenant.guard.js'
 import { TenantAuthorizationService } from '../tenant/tenant-authorization.service.js';
 import {
 	PostStockMovement,
+	StockAlertPage,
+	StockAlertQuery,
 	StockDetail,
 	StockProductPage,
 	StockProductQuery,
 	StockQuery,
+	StockThresholdInput,
 } from './organization-inventory.dto.js';
 import { OrganizationInventoryService } from './organization-inventory.service.js';
 
@@ -60,6 +64,15 @@ export class OrganizationInventoryController {
 		return this.inventory.list(this.tenants.fromRequest(request), query);
 	}
 
+	@Get('alerts')
+	@Header('Cache-Control', 'no-store')
+	@TenantIdentityRead()
+	@ApiOperation({ summary: 'List branches with low stock or dated stock requiring attention' })
+	@ApiOkResponse({ type: StockAlertPage })
+	alerts(@Req() request: OwnerRequest, @Query() query: StockAlertQuery): Promise<StockAlertPage> {
+		return this.inventory.alerts(this.tenants.fromRequest(request), query);
+	}
+
 	@Get(':productId')
 	@Header('Cache-Control', 'no-store')
 	@TenantIdentityRead()
@@ -79,7 +92,7 @@ export class OrganizationInventoryController {
 	@HttpCode(204)
 	@RequireOwnerCsrf()
 	@RequireOrganizationPermission(permission.stockManage)
-	@ApiOperation({ summary: 'Post an audited stock receipt, issue, or transfer' })
+	@ApiOperation({ summary: 'Post an audited stock receipt, issue, transfer, or waste movement' })
 	@ApiNoContentResponse()
 	@ApiConflictResponse({ description: 'Stock, branch, product, or operation key conflict.' })
 	post(
@@ -88,5 +101,19 @@ export class OrganizationInventoryController {
 		@Body() input: PostStockMovement,
 	): Promise<void> {
 		return this.inventory.post(this.tenants.fromRequest(request), productId, input);
+	}
+
+	@Patch(':productId/threshold')
+	@HttpCode(204)
+	@RequireOwnerCsrf()
+	@RequireOrganizationPermission(permission.stockManage)
+	@ApiOperation({ summary: 'Set or clear the low-stock threshold for a product and branch' })
+	@ApiNoContentResponse()
+	setThreshold(
+		@Req() request: OwnerRequest,
+		@Param('productId', new ParseUUIDPipe({ version: '4' })) productId: string,
+		@Body() input: StockThresholdInput,
+	): Promise<void> {
+		return this.inventory.setThreshold(this.tenants.fromRequest(request), productId, input);
 	}
 }
