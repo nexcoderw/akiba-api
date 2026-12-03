@@ -21,8 +21,27 @@ const families = [
 	{ name: 'Refill pouch', unit: 'piece', price: 2600, shelfLife: null },
 ];
 
-/** @typedef {{sku: string, kind: 'product', name: string, unit: string, price: string, currency: 'RWF', createdAt: string}} Product */
-/** @typedef {{operationId: string, sku: string, kind: 'receipt' | 'issue', branch: string, occurredAt: string, reason: string, units: number, expiresOn: string | null}} Movement */
+/**
+ * @typedef {object} Product
+ * @property {string} sku
+ * @property {'product'} kind
+ * @property {string} name
+ * @property {string} unit
+ * @property {string} price
+ * @property {'RWF'} currency
+ * @property {string} createdAt
+ */
+/**
+ * @typedef {object} Movement
+ * @property {string} operationId
+ * @property {string} sku
+ * @property {'receipt' | 'issue'} kind
+ * @property {string} branch
+ * @property {string} occurredAt
+ * @property {string} reason
+ * @property {number} units
+ * @property {string | null} expiresOn
+ */
 /** @typedef {{sku: string, branch: string, onHand: number, lots: Map<string, number>}} Balance */
 /** @typedef {{receipts: number, issues: number}} MovementCounts */
 
@@ -83,7 +102,8 @@ function applyMovement(balance, movement) {
 	const day = kigaliDay(movement.occurredAt);
 	let remaining = movement.units;
 	let undated = balance.onHand;
-	for (const [expiresOn, units] of [...balance.lots.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+	const datedLots = [...balance.lots.entries()].sort(([a], [b]) => a.localeCompare(b));
+	for (const [expiresOn, units] of datedLots) {
 		undated -= units;
 		if (expiresOn < day || remaining === 0) continue;
 		const used = Math.min(remaining, units);
@@ -94,10 +114,15 @@ function applyMovement(balance, movement) {
 	balance.onHand -= movement.units;
 }
 
-/** Generate a deterministic dataset and replay it without loading any environment files. @param {string} through */
+/**
+ * Generate a deterministic dataset and replay it without loading any environment files.
+ * @param {string} through
+ */
 export function generateInventoryDemo(through) {
 	const days = (dayNumber(through) - startDay) / millisecondsPerDay + 1;
-	if (days < 44) throw new Error('The dataset needs at least 44 calendar days for four stock cycles.');
+	if (days < 44) {
+		throw new Error('The dataset needs at least 44 calendar days for four stock cycles.');
+	}
 	/** @type {Product[]} */
 	const products = [];
 	/** @type {Movement[]} */
@@ -131,6 +156,10 @@ export function generateInventoryDemo(through) {
 			const sellThrough = index % 5 === 0;
 			const issueUnits = sellThrough && cycle !== 3 ? receiptUnits : (4 + (index % 5)) * 1000;
 			const shelfLife = index % 25 === 0 ? 14 : family.shelfLife;
+			const expiresOn =
+				shelfLife === null
+					? null
+					: dayString(startDay + (receiptDay + shelfLife) * millisecondsPerDay);
 			movements.push({
 				operationId: operationId(`${through}:${sku}:${String(cycle)}:receipt`),
 				sku,
@@ -139,10 +168,7 @@ export function generateInventoryDemo(through) {
 				occurredAt: kigaliTimestamp(receiptDay, index % 10 === 0 ? 0 : 9),
 				reason: 'Synthetic inventory demo receipt',
 				units: receiptUnits,
-				expiresOn:
-					shelfLife === null
-						? null
-						: dayString(startDay + (receiptDay + shelfLife) * millisecondsPerDay),
+				expiresOn,
 			});
 			movements.push({
 				operationId: operationId(`${through}:${sku}:${String(cycle)}:issue`),
@@ -169,9 +195,10 @@ export function generateInventoryDemo(through) {
 		}
 	}
 
-	movements.sort(
-		(a, b) => a.occurredAt.localeCompare(b.occurredAt) || a.operationId.localeCompare(b.operationId),
-	);
+	movements.sort((a, b) => {
+		const timeOrder = a.occurredAt.localeCompare(b.occurredAt);
+		return timeOrder || a.operationId.localeCompare(b.operationId);
+	});
 	/** @type {Map<string, Balance>} */
 	const balances = new Map();
 	/** @type {Record<string, MovementCounts>} */
@@ -231,12 +258,15 @@ if (process.argv[1] && resolve(process.argv[1]) === import.meta.filename) {
 			options: { through: { type: 'string' }, json: { type: 'boolean' } },
 		});
 		if (!values.through) throw new Error('Provide --through YYYY-MM-DD.');
-		const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Kigali' }).format(new Date());
+		const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Kigali' }).format(
+			new Date(),
+		);
 		if (values.through > today) throw new Error('The end date cannot be in the future in Kigali.');
 		const dataset = generateInventoryDemo(values.through);
 		process.stdout.write(`${JSON.stringify(values.json ? dataset : dataset.summary, null, 2)}\n`);
 	} catch (error) {
-		process.stderr.write(`${error instanceof Error ? error.message : 'Inventory generation failed.'}\n`);
+		const message = error instanceof Error ? error.message : 'Inventory generation failed.';
+		process.stderr.write(`${message}\n`);
 		process.exitCode = 1;
 	}
 }
