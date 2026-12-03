@@ -1007,6 +1007,21 @@ Apply the reviewed team profiles migration before deploying the API. Verify uplo
 and deletion with a synthetic teammate, confirm the asset disappears in Cloudinary, and confirm
 a different organization cannot read it.
 
+### Organization catalog and business activity
+
+`GET /api/v1/owner/organizations/catalog` lists products and services for the signed-in
+organization. It uses a 25-item cursor, prefix search by name or SKU, and type and status filters.
+Catalog read and write operations require `organization.catalog.read` and
+`organization.catalog.manage`, respectively. Writes use the verified organization session and
+CSRF protection. Edits and archives require the current record version. SKUs are unique within
+each organization and remain reserved after archiving.
+
+`GET /api/v1/owner/organizations/audit-logs/business` requires
+`organization.audit.business.read`. Catalog creation, edits, and archiving record the verified
+actor and changed fields in the same transaction. The history supports prefix search by item or
+actor, action filters, and date filters in Kigali time. Apply the reviewed catalog migration
+before deploying these routes.
+
 ### Organization plan features
 
 Platform Admin can add Advanced reports, Branches and Audit log exports to a plan draft. Publish
