@@ -14,6 +14,7 @@ import {
 	type BusinessChanges,
 } from './organization-business-audit.service.js';
 import type {
+	BusinessAuditPage,
 	BusinessAuditQuery,
 	CatalogItemInput,
 	CatalogItemUpdate,
@@ -176,7 +177,10 @@ export class OrganizationCatalogService {
 		);
 	}
 
-	businessActivity(context: TenantSecurityContext, query: BusinessAuditQuery) {
+	businessActivity(
+		context: TenantSecurityContext,
+		query: BusinessAuditQuery,
+	): Promise<BusinessAuditPage> {
 		return this.run(context, permission.businessAuditRead, async (tx) => {
 			const organizationId = context.organizationId;
 			const q = query.q?.trim();
@@ -184,17 +188,7 @@ export class OrganizationCatalogService {
 				throw new ApiProblemException('VALIDATION_FAILED');
 			const start = query.from ? new Date(`${query.from}T00:00:00+02:00`) : null;
 			const end = query.to ? new Date(Date.parse(`${query.to}T00:00:00+02:00`) + 86_400_000) : null;
-			const events = await tx.$queryRaw<
-				{
-					id: string;
-					actorName: string;
-					actorMembershipId: string;
-					action: string;
-					resourceName: string;
-					occurredAt: Date;
-					changes: Prisma.JsonValue;
-				}[]
-			>`
+			const events = await tx.$queryRaw<BusinessAuditPage['events']>`
 				SELECT id, actor_name AS "actorName", actor_membership_id AS "actorMembershipId",
 					action, resource_name AS "resourceName",
 					occurred_at AS "occurredAt", changes
