@@ -2,6 +2,7 @@ import { jest } from '@jest/globals';
 import { Prisma } from '@nexcoderw/akiba-db';
 
 import { OrganizationInventoryService } from '../../src/modules/owner/inventory/organization-inventory.service.js';
+import { OrganizationStockExpiryService } from '../../src/modules/owner/inventory/organization-stock-expiry.service.js';
 import { ORGANIZATION_PERMISSION as permission } from '../../src/modules/owner/tenant/organization-permission.constants.js';
 import type { TenantSecurityContext } from '../../src/modules/owner/tenant/tenant-security-context.js';
 
@@ -39,6 +40,7 @@ function fixture(canPost = true) {
 	balance.mockResolvedValue(null);
 	const save = jest.fn<(args: unknown) => Promise<unknown>>().mockResolvedValue({});
 	const audit = jest.fn<(...args: unknown[]) => Promise<void>>().mockResolvedValue(undefined);
+	const apply = jest.fn<(...args: unknown[]) => Promise<void>>().mockResolvedValue(undefined);
 	const branches = jest.fn<(args: unknown) => Promise<unknown>>().mockResolvedValue([
 		{ id: sourceId, code: 'source' },
 		{ id: destinationId, code: 'destination' },
@@ -64,8 +66,9 @@ function fixture(canPost = true) {
 		{ run } as unknown as Dependencies[0],
 		authorization as unknown as Dependencies[1],
 		{ record: audit },
+		{ apply },
 	);
-	return { service, balance, save, audit, previous, insert, branches, run };
+	return { service, balance, save, audit, apply, previous, insert, branches, run };
 }
 
 describe('organization stock posting', () => {
@@ -91,6 +94,31 @@ describe('organization stock posting', () => {
 				sourceBalance: { before: '3.000', after: '0.875' },
 				destinationBalance: { before: '0.000', after: '2.125' },
 			},
+		});
+	});
+
+	it('records an audited waste movement for the selected expiry lot', async () => {
+		const { service, balance, apply, audit, branches } = fixture();
+		balance.mockResolvedValueOnce({ quantity: new Prisma.Decimal('3.000') });
+		branches.mockResolvedValueOnce([{ id: sourceId, code: transfer.source }]);
+		const expiresOn = '2026-11-30';
+		await service.post(context, productId, {
+			operationId: transfer.operationId,
+			kind: 'waste',
+			source: transfer.source,
+			quantity: '1.000',
+			reason: 'Expired stock',
+			expiresOn,
+		});
+		expect(apply.mock.calls[0]?.[1]).toMatchObject({
+			kind: 'waste',
+			expiresOn,
+			sourceBefore: '3.000',
+			destination: null,
+		});
+		expect(audit.mock.calls[0]?.[2]).toMatchObject({
+			action: 'stock_wasted',
+			changes: { expiry: { after: expiresOn } },
 		});
 	});
 
@@ -125,5 +153,55 @@ describe('organization stock posting', () => {
 			publicCode: 'ORGANIZATION_ACCESS_DENIED',
 		});
 		expect(insert).not.toHaveBeenCalled();
+	});
+});
+
+describe('dated stock allocation', () => {
+	it('rejects issuing from expired stock even when the on-hand balance is sufficient', async () => {
+		const expiry = new OrganizationStockExpiryService();
+		const write = jest.fn<() => Promise<number>>().mockResolvedValue(0);
+		const tx = {
+			$queryRaw: jest
+				.fn<() => Promise<unknown>>()
+				.mockResolvedValue([{ dated: '5.000', expired: '4.000', selected: '0' }]),
+			$executeRaw: write,
+		};
+		await expect(
+			expiry.apply(tx as unknown as Prisma.TransactionClient, {
+				organizationId,
+				productId,
+				movementId: transfer.operationId,
+				source: sourceId,
+				destination: null,
+				sourceBefore: '5.000',
+				expiresOn: null,
+				kind: 'issue',
+				quantity: new Prisma.Decimal('2.000'),
+			}),
+		).rejects.toMatchObject({ publicCode: 'STOCK_EXPIRY_CONFLICT' });
+		expect(write).not.toHaveBeenCalled();
+	});
+
+	it('keeps undated waste separate from stock tracked by expiry date', async () => {
+		const expiry = new OrganizationStockExpiryService();
+		const write = jest.fn<() => Promise<number>>().mockResolvedValue(0);
+		const tx = {
+			$queryRaw: jest
+				.fn<() => Promise<unknown>>()
+				.mockResolvedValue([{ dated: '3.000', expired: '1.000', selected: '0' }]),
+			$executeRaw: write,
+		};
+		await expiry.apply(tx as unknown as Prisma.TransactionClient, {
+			organizationId,
+			productId,
+			movementId: transfer.operationId,
+			source: sourceId,
+			destination: null,
+			sourceBefore: '5.000',
+			expiresOn: null,
+			kind: 'waste',
+			quantity: new Prisma.Decimal('2.000'),
+		});
+		expect(write).not.toHaveBeenCalled();
 	});
 });
