@@ -7,6 +7,7 @@ const EVENTS = new Set([
 	'request.failed',
 	'request.aborted',
 	'startup.failed',
+	'startup.inventory_schema_missing',
 	'shutdown.failed',
 	'platform_login_rejected',
 	'platform_login_failed',
