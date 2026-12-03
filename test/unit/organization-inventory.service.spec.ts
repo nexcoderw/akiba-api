@@ -63,7 +63,7 @@ function fixture(canPost = true) {
 	const service = new OrganizationInventoryService(
 		{ run } as unknown as Dependencies[0],
 		authorization as unknown as Dependencies[1],
-		{ record: audit } as unknown as Dependencies[2],
+		{ record: audit },
 	);
 	return { service, balance, save, audit, previous, insert, branches, run };
 }
