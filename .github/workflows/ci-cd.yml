@@ -82,6 +82,10 @@ jobs:
             echo "::error title=Incompatible Akiba database revision::akiba-db-revision.txt must contain the reviewed organization catalog migration."
             exit 1
           fi
+          if [[ ! -f db/prisma/migrations/20261203140000_organization_stock/migration.sql ]]; then
+            echo "::error title=Incompatible Akiba database revision::akiba-db-revision.txt must contain the reviewed organization stock migration."
+            exit 1
+          fi
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
