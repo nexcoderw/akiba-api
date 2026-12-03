@@ -132,10 +132,11 @@ export function generateInventoryDemo(through) {
 		const family = families[index % families.length];
 		if (!family) throw new Error('Missing product family.');
 		const sku = `DEMO-${String(index + 1).padStart(4, '0')}`;
+		const assortmentNumber = String(Math.floor(index / families.length) + 1);
 		products.push({
 			sku,
 			kind: 'product',
-			name: `${family.name} · Assortment ${Math.floor(index / families.length) + 1}`,
+			name: `${family.name} · Assortment ${assortmentNumber}`,
 			unit: family.unit,
 			price: (family.price + (index % 5) * 50).toFixed(2),
 			currency: 'RWF',
