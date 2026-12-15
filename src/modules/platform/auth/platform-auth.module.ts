@@ -8,6 +8,7 @@ import { PlatformLoginAttemptService } from './platform-login-attempt.service.js
 import { PlatformLoginService } from './platform-login.service.js';
 import { PlatformMfaService } from './platform-mfa.service.js';
 import { PlatformOriginCsrfGuard } from './platform-origin-csrf.guard.js';
+import { PlatformPasswordChangeService } from './platform-password-change.service.js';
 import { PlatformPasswordService } from './platform-password.service.js';
 import { PlatformPermissionGuard } from './platform-permission.guard.js';
 import { PlatformSessionGuard } from './platform-session.guard.js';
@@ -28,6 +29,7 @@ import { PlatformMfaManagementService } from '../mfa/platform-mfa-management.ser
 		PlatformLoginService,
 		PlatformMfaService,
 		PlatformOriginCsrfGuard,
+		PlatformPasswordChangeService,
 		PlatformPasswordService,
 		PlatformPermissionGuard,
 		PlatformSessionGuard,
