@@ -129,10 +129,7 @@ export class PlatformPasswordChangeService {
 							version: factor.version,
 							disabledAt: null,
 							verifiedAt: { not: null },
-							OR: [
-								{ lastAcceptedTimeStep: null },
-								{ lastAcceptedTimeStep: { lt: step.timeStep } },
-							],
+							OR: [{ lastAcceptedTimeStep: null }, { lastAcceptedTimeStep: { lt: step.timeStep } }],
 						},
 						data: { lastAcceptedTimeStep: step.timeStep, lastUsedAt: now },
 					});
@@ -169,7 +166,10 @@ export class PlatformPasswordChangeService {
 						},
 					);
 				},
-				{ ...IDENTITY_TRANSACTION, isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+				{
+					...IDENTITY_TRANSACTION,
+					isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+				},
 			);
 		} catch (error: unknown) {
 			if (error instanceof ApiProblemException) throw error;
