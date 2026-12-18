@@ -181,15 +181,15 @@ describe('platform authentication HTTP API (e2e)', () => {
 		expect(response.text).toBe('');
 		const cleared = response.get('Set-Cookie') ?? [];
 		for (const name of ['session', 'csrf', 'challenge', 'step-up']) {
-			expect(cleared.some((cookie) => cookie.startsWith(`akiba-platform-${name}=;`))).toBe(
-				true,
-			);
+			const expired = cleared.some((cookie) => cookie.startsWith(`akiba-platform-${name}=;`));
+			expect(expired).toBe(true);
 		}
 		expect(changePassword.mock.calls.at(-1)?.[1]).toEqual(passwordChange);
 	});
 
 	it('preserves platform cookies if password-change verification fails', async () => {
-		changePassword.mockRejectedValueOnce(new ApiProblemException('AUTH_REAUTHENTICATION_REQUIRED'));
+		const error = new ApiProblemException('AUTH_REAUTHENTICATION_REQUIRED');
+		changePassword.mockRejectedValueOnce(error);
 		const response = await request(requireApplication(application).getHttpServer())
 			.post('/api/v1/platform/auth/password/change')
 			.set('Origin', ADMIN_ORIGIN)
