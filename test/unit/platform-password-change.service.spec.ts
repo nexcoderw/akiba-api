@@ -44,37 +44,38 @@ function fixture() {
 	const audit = jest.fn<(args: unknown) => Promise<{ id: string }>>().mockResolvedValue({
 		id: 'synthetic-audit-id',
 	});
+	const session = {
+		platformStaffId: principal.platformStaffId,
+		authenticationMethod: 'totp',
+		createdAt: started,
+		expiresAt: expires,
+		idleExpiresAt: expires,
+		mfaVerifiedAt: started,
+		revokedAt: null,
+		mfaVersion: 2,
+		platformStaff: {
+			userId: principal.userId,
+			status: PlatformStaffStatus.ACTIVE,
+			mfaVersion: 2,
+			roles: [{ platformRole: { key: 'platform.owner', isSystem: true, permissions: [] } }],
+			user: {
+				status: UserStatus.ACTIVE,
+				email: principal.email,
+				emailVerifiedAt: started,
+				passwordCredential: credential,
+			},
+			totpCredential: {
+				id: 'synthetic-factor',
+				version: 1,
+				disabledAt: null,
+				verifiedAt: started,
+			},
+		},
+	};
 	const tx = {
 		$queryRaw: jest.fn<() => Promise<{ now: Date }[]>>().mockResolvedValue([{ now }]),
 		platformAdminSession: {
-			findUnique: jest.fn(() => Promise.resolve({
-				platformStaffId: principal.platformStaffId,
-				authenticationMethod: 'totp',
-				createdAt: started,
-				expiresAt: expires,
-				idleExpiresAt: expires,
-				mfaVerifiedAt: started,
-				revokedAt: null,
-				mfaVersion: 2,
-				platformStaff: {
-					userId: principal.userId,
-					status: PlatformStaffStatus.ACTIVE,
-					mfaVersion: 2,
-					roles: [{ platformRole: { key: 'platform.owner', isSystem: true, permissions: [] } }],
-					user: {
-						status: UserStatus.ACTIVE,
-						email: principal.email,
-						emailVerifiedAt: started,
-						passwordCredential: credential,
-					},
-					totpCredential: {
-						id: 'synthetic-factor',
-						version: 1,
-						disabledAt: null,
-						verifiedAt: started,
-					},
-				},
-			})),
+			findUnique: jest.fn(() => Promise.resolve(session)),
 			updateMany: revokePlatform,
 		},
 		platformTotpCredential: { updateMany: consumeTotp },
@@ -88,7 +89,9 @@ function fixture() {
 	};
 	const transaction = jest.fn((run: (client: typeof tx) => Promise<void>) => run(tx));
 	const verifyPassword = jest.fn<() => Promise<boolean>>().mockResolvedValue(true);
-	const verifyTotp = jest.fn<() => { timeStep: bigint } | null>().mockReturnValue({ timeStep: 10n });
+	const verifyTotp = jest
+		.fn<() => { timeStep: bigint } | null>()
+		.mockReturnValue({ timeStep: 10n });
 	type Dependencies = ConstructorParameters<typeof PlatformPasswordChangeService>;
 	const service = new PlatformPasswordChangeService(
 		{
@@ -160,7 +163,7 @@ describe('platform password changes', () => {
 		expect(transaction).not.toHaveBeenCalled();
 	});
 
-	it.each(['invalid', 'replayed'])('rejects an %s code before updating the password', async (kind) => {
+	it.each(['invalid', 'replayed'])('rejects an %s code before writing', async (kind) => {
 		const { service, verifyTotp, consumeTotp, updatePassword, revokePlatform } = fixture();
 		if (kind === 'invalid') verifyTotp.mockReturnValue(null);
 		else consumeTotp.mockResolvedValue({ count: 0 });
