@@ -37,5 +37,6 @@ import { OwnerPortalController } from './owner-portal.controller.js';
 		OrganizationStockReportService,
 		OrganizationBusinessAuditService,
 	],
+	exports: [OrganizationCatalogService, OrganizationInventoryService],
 })
 export class OwnerPortalModule {}
