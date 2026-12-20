@@ -13,6 +13,10 @@ describe('synthetic inventory dataset', () => {
 		});
 		expect(new Set(dataset.products.map(({ sku }) => sku)).size).toBe(250);
 		expect(new Set(dataset.movements.map(({ operationId }) => operationId)).size).toBe(2250);
+		const operationId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+		expect(dataset.movements.every((movement) => operationId.test(movement.operationId))).toBe(
+			true,
+		);
 		expect(Object.keys(dataset.summary.byMonth)).toHaveLength(12);
 		expect(Object.keys(dataset.summary.byBranch)).toHaveLength(3);
 	});

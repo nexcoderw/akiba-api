@@ -1060,9 +1060,43 @@ npm run --silent inventory:demo -- --through 2026-12-03 --json > /tmp/akiba-inve
 The generator produces 250 products, 1,000 receipts, and 1,250 issues across three fictional branch
 codes. It replays movements in order and includes expected on-hand quantities and dated lots for
 reconciliation. Day and month boundaries use Kigali time. Keep the exact `--through` date when
-regenerating an export so its movement IDs stay stable. The JSON is synthetic input for a future
-development import. It contains no organization IDs, operator IDs, credentials, or audit events,
-and the generator never loads database settings or writes database rows.
+regenerating an export so its movement IDs stay stable. The export contains no tenant IDs, actor IDs,
+credentials, or audit events. The generator runs offline.
+
+**Import into development**
+
+1. Verify migration status using the sibling `akiba-db` checkout and its guarded development
+   workflow. Configure the API `.env.local` for the same approved development endpoint. Use a
+   dedicated active organization with slug `akiba-inventory-demo`. Its display name can differ.
+   Create active branches with codes `demo-central`, `demo-east`, and `demo-west` through the
+   Branches workspace. Keep other writes to the demo organization stopped during import.
+2. Sign in to that organization as its verified owner. Retrieve the value of the
+   `akiba-owner-session` cookie from the development portal in your browser's local developer tools.
+   Use `__Host-akiba-owner-session` if running the local portal with secure cookies. Keep the value
+   private and input it at the hidden terminal prompt. Use `--origin` with the tenant portal origin
+   if the development environment uses tenant subdomains.
+3. Build the API and import the first five products. The command generates the reviewed dataset
+   directly and accepts no external JSON file or arbitrary organization identifier.
+
+   ```zsh
+   npm run build
+   read -rs 'inventory_demo_cookie?Paste the demo owner session cookie value: '
+   printf '\n'
+   printf '%s\n' "$inventory_demo_cookie" | env -u NODE_ENV -u DATABASE_URL -u DIRECT_DATABASE_URL npm run inventory:demo:import -- --apply --sample
+   unset inventory_demo_cookie
+   ```
+
+4. Confirm the sample reports 5 products, 45 movements, and 10 reconciled balances. Reload Products
+   & Services and Inventory in the development portal while signed in to `Akiba Inventory Demo`.
+   Repeat the command with a valid session for the same owner and omit `--sample` to apply all
+   250 products and 2,250 movements. The full import is available after the final movement at
+   18:00 Kigali time on December 3, 2026. Verify that it reports 500 reconciled balances.
+
+The importer verifies the approved Neon development connection before loading the API. It preserves
+the original movement dates, records the authenticated owner and the actual import time in the audit
+history, and commits each product or movement with its audit event. Resume an interrupted run with
+the same owner and target. The run rejects unrelated catalog records or movements in that tenant
+and compares the committed ledger count, audit count, stock balances, and dated lots to the export.
 
 #### Expiry, low stock, and waste
 

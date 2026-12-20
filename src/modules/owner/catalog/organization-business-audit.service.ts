@@ -16,6 +16,7 @@ export class OrganizationBusinessAuditService {
 			resourceId: string;
 			resourceName: string;
 			changes: BusinessChanges;
+			occurredAt?: Date;
 		},
 	): Promise<void> {
 		const { organizationId, membershipId, userId, requestId } = context;

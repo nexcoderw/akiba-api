@@ -1,6 +1,8 @@
 import { jest } from '@jest/globals';
 import { Prisma } from '@nexcoderw/akiba-db';
 
+import { INVENTORY_DEMO_SLUG } from '../../src/modules/owner/inventory/inventory-demo-history.js';
+import { inventoryDemoProductId } from '../../src/modules/owner/inventory/inventory-demo-import.service.js';
 import { OrganizationInventoryService } from '../../src/modules/owner/inventory/organization-inventory.service.js';
 import { OrganizationStockExpiryService } from '../../src/modules/owner/inventory/organization-stock-expiry.service.js';
 import { ORGANIZATION_PERMISSION as permission } from '../../src/modules/owner/tenant/organization-permission.constants.js';
@@ -72,6 +74,13 @@ function fixture(canPost = true) {
 }
 
 describe('organization stock posting', () => {
+	it('uses a stable, tenant-bound UUID supported by inventory product routes', () => {
+		const id = inventoryDemoProductId(organizationId, 'fictional-batch', 'DEMO-0001');
+		expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u);
+		expect(inventoryDemoProductId(organizationId, 'fictional-batch', 'DEMO-0001')).toBe(id);
+		expect(inventoryDemoProductId(sourceId, 'fictional-batch', 'DEMO-0001')).not.toBe(id);
+	});
+
 	it('changes both branch balances at decimal precision and records the actor', async () => {
 		const { service, balance, save, audit, branches, run } = fixture();
 		balance.mockResolvedValueOnce({ quantity: new Prisma.Decimal('3.000') });
@@ -154,9 +163,88 @@ describe('organization stock posting', () => {
 		});
 		expect(insert).not.toHaveBeenCalled();
 	});
+
+	it('dates demo ledger, expiry allocation and audit writes consistently', async () => {
+		const previousMode = process.env.NODE_ENV;
+		process.env.NODE_ENV = 'development';
+		try {
+			const { service, insert, apply, audit, previous } = fixture();
+			const demo = { ...context, organizationSlug: INVENTORY_DEMO_SLUG };
+			const occurredAt = new Date('2026-01-03T09:00:00Z');
+			const history = { occurredAt, batch: 'fictional-inventory-batch' };
+			const input = {
+				operationId: transfer.operationId,
+				kind: 'receipt',
+				destination: transfer.destination,
+				quantity: '2.125',
+				reason: 'Fictional opening stock',
+				expiresOn: '2026-01-04',
+			} as const;
+			await service.importDemoMovement(demo, productId, input, history);
+			expect(insert.mock.calls[0]?.[0].data).toMatchObject({ occurredAt });
+			expect(apply.mock.calls[0]?.[1]).toMatchObject({ occurredAt, expiresOn: input.expiresOn });
+			expect(audit.mock.calls[0]?.[1]).toBe(demo);
+			expect(audit.mock.calls[0]?.[2]).toMatchObject({
+				occurredAt,
+				changes: { importBatch: { after: history.batch } },
+			});
+			const recorded = insert.mock.calls[0]?.[0].data;
+			if (!recorded) throw new Error('Expected the demo movement to be recorded.');
+			previous.mockResolvedValue(recorded);
+			await service.importDemoMovement(demo, productId, input, history);
+			await expect(
+				service.importDemoMovement(demo, productId, input, {
+					...history,
+					occurredAt: new Date('2026-01-04T09:00:00Z'),
+				}),
+			).rejects.toMatchObject({ publicCode: 'STOCK_MOVEMENT_CONFLICT' });
+			expect(insert).toHaveBeenCalledTimes(1);
+			expect(audit).toHaveBeenCalledTimes(1);
+		} finally {
+			if (previousMode === undefined) delete process.env.NODE_ENV;
+			else process.env.NODE_ENV = previousMode;
+		}
+	});
+
+	it('refuses historical writes outside the designated development tenant', () => {
+		const previousMode = process.env.NODE_ENV;
+		try {
+			const { service, run } = fixture();
+			const history = { occurredAt: new Date('2026-01-03T09:00:00Z'), batch: 'fictional' };
+			process.env.NODE_ENV = 'development';
+			expect(() => service.importDemoMovement(context, productId, transfer, history)).toThrow();
+			process.env.NODE_ENV = 'production';
+			const demo = { ...context, organizationSlug: INVENTORY_DEMO_SLUG };
+			expect(() => service.importDemoMovement(demo, productId, transfer, history)).toThrow();
+			expect(run).not.toHaveBeenCalled();
+		} finally {
+			if (previousMode === undefined) delete process.env.NODE_ENV;
+			else process.env.NODE_ENV = previousMode;
+		}
+	});
 });
 
 describe('dated stock allocation', () => {
+	it('checks the Kigali business day of a historical receipt in the allocation query', async () => {
+		const expiry = new OrganizationStockExpiryService();
+		const write = jest.fn<(...args: unknown[]) => Promise<number>>().mockResolvedValue(1);
+		const occurredAt = new Date('2026-01-02T22:30:00Z');
+		await expiry.apply({ $executeRaw: write } as unknown as Prisma.TransactionClient, {
+			organizationId,
+			productId,
+			movementId: transfer.operationId,
+			source: null,
+			destination: destinationId,
+			sourceBefore: null,
+			expiresOn: '2026-01-04',
+			kind: 'receipt',
+			quantity: new Prisma.Decimal('2.000'),
+			occurredAt,
+		});
+		const date = write.mock.calls[0]?.at(-1);
+		expect(date).toMatchObject({ values: [occurredAt] });
+	});
+
 	it('rejects issuing from expired stock even when the on-hand balance is sufficient', async () => {
 		const expiry = new OrganizationStockExpiryService();
 		const write = jest.fn<() => Promise<number>>().mockResolvedValue(0);

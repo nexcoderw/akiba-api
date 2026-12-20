@@ -32,11 +32,11 @@ export class OwnerCookieService {
 	}
 
 	readSession(request: Request): string | undefined {
-		return openOwnerSession(
-			this.read(request, this.sessionCookieName),
-			request.headers.origin,
-			this.bindingKey,
-		);
+		return this.openSession(this.read(request, this.sessionCookieName), request.headers.origin);
+	}
+
+	openSession(value: string | undefined, origin: unknown): string | undefined {
+		return openOwnerSession(value, origin, this.bindingKey);
 	}
 
 	readCsrf(request: Request): string | undefined {
