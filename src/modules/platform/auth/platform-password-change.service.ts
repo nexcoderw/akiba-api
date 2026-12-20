@@ -90,8 +90,7 @@ export class PlatformPasswordChangeService {
 						},
 					});
 					if (
-						!session ||
-						session.platformStaffId !== platformStaffId ||
+						session?.platformStaffId !== platformStaffId ||
 						session.platformStaff.userId !== userId ||
 						session.authenticationMethod !== 'totp' ||
 						session.revokedAt !== null ||
@@ -118,7 +117,7 @@ export class PlatformPasswordChangeService {
 					if (!acceptsPasswordCreation(secret, user.email)) {
 						throw new ApiProblemException('PASSWORD_POLICY_VIOLATION');
 					}
-					if (!factor || factor.disabledAt !== null || factor.verifiedAt === null) {
+					if (factor?.disabledAt !== null || factor.verifiedAt === null) {
 						throw new ApiProblemException('AUTH_REAUTHENTICATION_REQUIRED');
 					}
 					const step = this.totp.verify(factor, input.totpCode, now);
