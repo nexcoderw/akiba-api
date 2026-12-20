@@ -38,6 +38,7 @@ import {
 } from './dto/platform-auth-response.dto.js';
 import { PlatformLoginDto } from './dto/platform-login.dto.js';
 import { PlatformMfaVerifyDto } from './dto/platform-mfa-verify.dto.js';
+import { PlatformPasswordChangeDto } from './dto/platform-password-change.dto.js';
 import { PlatformEmailOtpService } from './platform-email-otp.service.js';
 import { RequirePlatformCsrf } from './platform-csrf.decorator.js';
 import { PLATFORM_AUTH_ERROR, PLATFORM_CSRF_HEADER } from './platform-auth.constants.js';
@@ -45,6 +46,7 @@ import { PlatformCookieService } from './platform-cookie.service.js';
 import { PlatformLoginService } from './platform-login.service.js';
 import { PlatformMfaRejectedException, PlatformMfaService } from './platform-mfa.service.js';
 import { PlatformOriginCsrfGuard } from './platform-origin-csrf.guard.js';
+import { PlatformPasswordChangeService } from './platform-password-change.service.js';
 import type { PlatformRequest } from './platform-request.js';
 import { PlatformSessionGuard } from './platform-session.guard.js';
 import { PlatformSessionService } from './platform-session.service.js';
@@ -60,6 +62,7 @@ export class PlatformAuthController {
 		private readonly cookies: PlatformCookieService,
 		private readonly tokens: PlatformTokenService,
 		private readonly emailOtp: PlatformEmailOtpService,
+		private readonly passwordChange: PlatformPasswordChangeService,
 	) {}
 
 	@AccessBoundary('public')
@@ -268,6 +271,49 @@ export class PlatformAuthController {
 			roles: [...principal.roles],
 			permissions: [...principal.permissions],
 		};
+	}
+
+	@AccessBoundary('platform-session')
+	@Post('password/change')
+	@HttpCode(HttpStatus.NO_CONTENT)
+	@Header('Cache-Control', 'no-store')
+	@Throttle({ default: { limit: 5, ttl: 60_000 } })
+	@UseGuards(PlatformOriginCsrfGuard, PlatformSessionGuard)
+	@RequirePlatformCsrf()
+	@ApiCookieAuth('platform-session')
+	@ApiHeader({ name: PLATFORM_CSRF_HEADER, required: true, description: 'Current CSRF proof.' })
+	@ApiOperation({
+		summary: 'Change the signed-in administrator’s password',
+		description:
+			'Requires the current password, matching new password and confirmation, and a fresh authenticator code. The password belongs to the signed-in identity. Success revokes its sessions and clears the platform authentication cookies.',
+	})
+	@ApiNoContentResponse({ description: 'Password changed. Sign in with the new password.' })
+	@ApiBadRequestResponse({
+		description: 'The request is malformed or the new password fails policy.',
+		type: ApiErrorResponseDto,
+	})
+	@ApiUnauthorizedResponse({
+		description: 'The session is no longer valid.',
+		type: ApiErrorResponseDto,
+	})
+	@ApiForbiddenResponse({
+		description: 'Origin, CSRF or current password and authenticator verification failed.',
+		type: ApiErrorResponseDto,
+	})
+	@ApiTooManyRequestsResponse({ description: 'Too many attempts.', type: ApiErrorResponseDto })
+	@ApiServiceUnavailableResponse({
+		description: 'Password verification or persistence is unavailable.',
+		type: ApiErrorResponseDto,
+	})
+	async changePassword(
+		@Body() input: PlatformPasswordChangeDto,
+		@Req() request: PlatformRequest,
+		@Res({ passthrough: true }) response: Response,
+	): Promise<void> {
+		const principal = request.platformPrincipal;
+		if (!principal) throw new ApiProblemException('UNAUTHENTICATED');
+		await this.passwordChange.change(principal, input, request.requestId);
+		this.cookies.clearSession(response);
 	}
 
 	@AccessBoundary('public')

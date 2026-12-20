@@ -10,6 +10,7 @@ import { DatabaseIntegrationModule } from '../../src/infrastructure/database/dat
 import { OfflineDatabaseModule } from '../fixtures/offline-database.module.js';
 import { configureApplication } from '../../src/app-bootstrap.js';
 import { AccessBoundary } from '../../src/common/security/route-access.decorator.js';
+import { ApiProblemException } from '../../src/common/errors/api-problem.exception.js';
 import { PlatformOriginCsrfGuard } from '../../src/modules/platform/auth/platform-origin-csrf.guard.js';
 import { PlatformAuthModule } from '../../src/modules/platform/auth/platform-auth.module.js';
 import { AppModule } from '../../src/app.module.js';
@@ -20,6 +21,7 @@ import {
 	PlatformMfaService,
 } from '../../src/modules/platform/auth/platform-mfa.service.js';
 import { PlatformEmailOtpService } from '../../src/modules/platform/auth/platform-email-otp.service.js';
+import { PlatformPasswordChangeService } from '../../src/modules/platform/auth/platform-password-change.service.js';
 import { PlatformPermissionGuard } from '../../src/modules/platform/auth/platform-permission.guard.js';
 import { RequirePlatformPermissions } from '../../src/modules/platform/auth/platform-permissions.decorator.js';
 import { PlatformSessionGuard } from '../../src/modules/platform/auth/platform-session.guard.js';
@@ -29,6 +31,12 @@ const ADMIN_ORIGIN = 'http://localhost:4000';
 const CSRF_TOKEN = 'fictional-csrf-token-with-more-than-32-characters';
 const SESSION_TOKEN = 'fictional-session-token-with-more-than-32-characters';
 const CHALLENGE_TOKEN = 'fictional-challenge-token-with-more-than-32-characters';
+const passwordChange = {
+	currentPassword: 'fictional current password',
+	newPassword: 'fictional new password',
+	confirmPassword: 'fictional new password',
+	totpCode: '012345',
+};
 
 @AccessBoundary('platform')
 @Controller('platform/permission-probe')
@@ -51,6 +59,7 @@ describe('platform authentication HTTP API (e2e)', () => {
 	const revoke = jest.fn<PlatformSessionService['revoke']>();
 	const sendEmailOtp = jest.fn<PlatformEmailOtpService['send']>();
 	const revokeChallenge = jest.fn<PlatformMfaService['revokeChallenge']>();
+	const changePassword = jest.fn<PlatformPasswordChangeService['change']>();
 
 	beforeAll(async () => {
 		login.mockResolvedValue({
@@ -101,6 +110,8 @@ describe('platform authentication HTTP API (e2e)', () => {
 			.useValue({ authenticate, revoke })
 			.overrideProvider(PlatformEmailOtpService)
 			.useValue({ send: sendEmailOtp })
+			.overrideProvider(PlatformPasswordChangeService)
+			.useValue({ change: changePassword })
 			.compile();
 		application = module.createNestApplication<NestExpressApplication>();
 		configureApplication(application, validateEnvironment({ NODE_ENV: 'test' }));
@@ -127,6 +138,67 @@ describe('platform authentication HTTP API (e2e)', () => {
 
 	afterAll(async () => {
 		await application?.close();
+	});
+
+	it('requires a platform session, CSRF, and a valid password-change payload', async () => {
+		const server = requireApplication(application).getHttpServer();
+		const path = '/api/v1/platform/auth/password/change';
+		const csrfCookie = `akiba-platform-csrf=${CSRF_TOKEN}`;
+		const cookies = `akiba-platform-session=${SESSION_TOKEN}; ${csrfCookie}`;
+		changePassword.mockClear();
+		await request(server)
+			.post(path)
+			.set('Origin', ADMIN_ORIGIN)
+			.set('Cookie', csrfCookie)
+			.set('X-Platform-CSRF-Token', CSRF_TOKEN)
+			.send(passwordChange)
+			.expect(401);
+		await request(server)
+			.post(path)
+			.set('Origin', ADMIN_ORIGIN)
+			.set('Cookie', cookies)
+			.send(passwordChange)
+			.expect(403);
+		await request(server)
+			.post(path)
+			.set('Origin', ADMIN_ORIGIN)
+			.set('Cookie', cookies)
+			.set('X-Platform-CSRF-Token', CSRF_TOKEN)
+			.send({ ...passwordChange, totpCode: 123456 })
+			.expect(400);
+		expect(changePassword).not.toHaveBeenCalled();
+	});
+
+	it('clears platform authentication cookies after the password change succeeds', async () => {
+		changePassword.mockResolvedValueOnce(undefined);
+		const response = await request(requireApplication(application).getHttpServer())
+			.post('/api/v1/platform/auth/password/change')
+			.set('Origin', ADMIN_ORIGIN)
+			.set('Cookie', `akiba-platform-session=${SESSION_TOKEN}; akiba-platform-csrf=${CSRF_TOKEN}`)
+			.set('X-Platform-CSRF-Token', CSRF_TOKEN)
+			.send(passwordChange)
+			.expect(204);
+		expect(response.text).toBe('');
+		const cleared = response.get('Set-Cookie') ?? [];
+		for (const name of ['session', 'csrf', 'challenge', 'step-up']) {
+			const expired = cleared.some((cookie) => cookie.startsWith(`akiba-platform-${name}=;`));
+			expect(expired).toBe(true);
+		}
+		expect(changePassword.mock.calls.at(-1)?.[1]).toEqual(passwordChange);
+	});
+
+	it('preserves platform cookies if password-change verification fails', async () => {
+		const error = new ApiProblemException('AUTH_REAUTHENTICATION_REQUIRED');
+		changePassword.mockRejectedValueOnce(error);
+		const response = await request(requireApplication(application).getHttpServer())
+			.post('/api/v1/platform/auth/password/change')
+			.set('Origin', ADMIN_ORIGIN)
+			.set('Cookie', `akiba-platform-session=${SESSION_TOKEN}; akiba-platform-csrf=${CSRF_TOKEN}`)
+			.set('X-Platform-CSRF-Token', CSRF_TOKEN)
+			.send(passwordChange)
+			.expect(403);
+		expect(response.headers['set-cookie']).toBeUndefined();
+		expect(response.body).toMatchObject({ code: 'AUTH_REAUTHENTICATION_REQUIRED' });
 	});
 
 	it('sends an email code with Origin and CSRF proof without issuing cookies', async () => {
