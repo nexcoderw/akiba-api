@@ -38,6 +38,7 @@ interface Allocation {
 	expiresOn: string | null;
 	kind: StockKind;
 	quantity: Prisma.Decimal;
+	occurredAt?: Date;
 }
 
 @Injectable()
@@ -54,15 +55,19 @@ export class OrganizationStockExpiryService {
 			expiresOn,
 			kind,
 			quantity,
+			occurredAt,
 		} = movement;
 		if (!source && !expiresOn) return;
 		const amount = quantity.toFixed(3);
+		const movementDay = occurredAt
+			? Prisma.sql`(${occurredAt}::timestamptz AT TIME ZONE 'Africa/Kigali')::date`
+			: today;
 
 		if (source) {
 			if (sourceBefore === null) throw new ApiProblemException('STOCK_EXPIRY_CONFLICT');
 			const [totals] = await tx.$queryRaw<{ dated: string; expired: string; selected: string }[]>`
 				SELECT COALESCE(SUM(quantity), 0)::text AS dated,
-					COALESCE(SUM(quantity) FILTER (WHERE expires_on < ${today}), 0)::text AS expired,
+				COALESCE(SUM(quantity) FILTER (WHERE expires_on < ${movementDay}), 0)::text AS expired,
 					COALESCE(SUM(quantity) FILTER (WHERE expires_on = ${expiresOn}::date), 0)::text AS selected
 				FROM public.organization_stock_expiry_balances
 				WHERE organization_id = ${organizationId}::uuid AND product_id = ${productId}::uuid
@@ -89,7 +94,7 @@ export class OrganizationStockExpiryService {
 				INSERT INTO public.organization_stock_expiry_allocations
 					(organization_id, movement_id, expires_on, quantity)
 				SELECT ${organizationId}::uuid, ${movementId}::uuid, ${expiresOn}::date, ${amount}::numeric
-				WHERE ${kind} <> 'receipt' OR ${expiresOn}::date >= ${today}
+				WHERE ${kind} <> 'receipt' OR ${expiresOn}::date >= ${movementDay}
 			`;
 			if (recorded !== 1) throw new ApiProblemException('STOCK_EXPIRY_CONFLICT');
 		} else if (source && kind !== 'waste') {
@@ -100,7 +105,7 @@ export class OrganizationStockExpiryService {
 					), 0) AS earlier
 					FROM public.organization_stock_expiry_balances
 					WHERE organization_id = ${organizationId}::uuid AND product_id = ${productId}::uuid
-						AND branch_id = ${source}::uuid AND quantity > 0 AND expires_on >= ${today}
+						AND branch_id = ${source}::uuid AND quantity > 0 AND expires_on >= ${movementDay}
 				)
 				INSERT INTO public.organization_stock_expiry_allocations
 					(organization_id, movement_id, expires_on, quantity)
