@@ -3,6 +3,10 @@ import { Prisma, TenantTransactionService } from '@nexcoderw/akiba-db';
 
 import { ApiProblemException } from '../../../common/errors/api-problem.exception.js';
 import { databaseErrorCode } from '../../../common/errors/database-error-code.js';
+import {
+	assertInventoryDemoContext,
+	type InventoryDemoHistory,
+} from '../inventory/inventory-demo-history.js';
 import { OrganizationAuthorizationService } from '../tenant/organization-authorization.service.js';
 import {
 	ORGANIZATION_PERMISSION as permission,
@@ -104,21 +108,67 @@ export class OrganizationCatalogService {
 		});
 	}
 
-	create(context: TenantSecurityContext, input: CatalogItemInput): Promise<void> {
+	async create(context: TenantSecurityContext, input: CatalogItemInput): Promise<void> {
+		await this.createItem(context, input);
+	}
+
+	importDemoProduct(
+		context: TenantSecurityContext,
+		input: CatalogItemInput,
+		history: InventoryDemoHistory & { readonly productId: string },
+	): Promise<string> {
+		assertInventoryDemoContext(context);
+		return this.createItem(context, input, history);
+	}
+
+	private createItem(
+		context: TenantSecurityContext,
+		input: CatalogItemInput,
+		history?: InventoryDemoHistory & { readonly productId: string },
+	): Promise<string> {
 		return this.run(
 			context,
 			permission.catalogManage,
 			async (tx) => {
+				const data = inputValues(input);
+				if (history) {
+					const previous = await tx.organizationCatalogItem.findFirst({
+						where: { organizationId: context.organizationId, id: history.productId },
+						select: { ...itemFields, createdAt: true },
+					});
+					if (previous) {
+						if (
+							previous.archivedAt ||
+							previous.version !== 1 ||
+							previous.createdAt.getTime() !== history.occurredAt.getTime() ||
+							Object.keys(changes(values(previous), values(data))).length > 0
+						) {
+							throw new ApiProblemException('CATALOG_SKU_CONFLICT');
+						}
+						return previous.id;
+					}
+				}
 				const item = await tx.organizationCatalogItem.create({
-					data: { ...inputValues(input), organizationId: context.organizationId },
+					data: {
+						...data,
+						organizationId: context.organizationId,
+						...(history ? { id: history.productId, createdAt: history.occurredAt } : {}),
+					},
 					select: itemFields,
 				});
+				const auditChanges = changes(null, values(item));
+				if (history) {
+					auditChanges.importBatch = { before: null, after: history.batch };
+					auditChanges.importedAt = { before: null, after: new Date().toISOString() };
+				}
 				await this.audit.record(tx, context, {
 					action: 'catalog_item_created',
 					resourceId: item.id,
 					resourceName: item.name,
-					changes: changes(null, values(item)),
+					changes: auditChanges,
+					...(history ? { occurredAt: history.occurredAt } : {}),
 				});
+				return item.id;
 			},
 			true,
 		);
