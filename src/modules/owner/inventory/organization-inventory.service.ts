@@ -11,6 +11,7 @@ import {
 import { OrganizationAuthorizationService } from '../tenant/organization-authorization.service.js';
 import { ORGANIZATION_PERMISSION as permission } from '../tenant/organization-permission.constants.js';
 import type { TenantSecurityContext } from '../tenant/tenant-security-context.js';
+import { assertInventoryDemoContext, type InventoryDemoHistory } from './inventory-demo-history.js';
 import type {
 	PostStockMovement,
 	StockAlertPage,
@@ -196,6 +197,25 @@ export class OrganizationInventoryService {
 	}
 
 	post(context: TenantSecurityContext, productId: string, input: PostStockMovement): Promise<void> {
+		return this.postMovement(context, productId, input);
+	}
+
+	importDemoMovement(
+		context: TenantSecurityContext,
+		productId: string,
+		input: PostStockMovement,
+		history: InventoryDemoHistory,
+	): Promise<void> {
+		assertInventoryDemoContext(context);
+		return this.postMovement(context, productId, input, history);
+	}
+
+	private postMovement(
+		context: TenantSecurityContext,
+		productId: string,
+		input: PostStockMovement,
+		history?: InventoryDemoHistory,
+	): Promise<void> {
 		const { organizationId, membershipId, userId } = context;
 		const id = input.operationId.toLowerCase();
 		const source = input.source ?? null;
@@ -231,6 +251,7 @@ export class OrganizationInventoryService {
 					quantity.toFixed(3),
 					reason,
 					...(expiresOn ? [expiresOn] : []),
+					...(history ? [history.occurredAt.toISOString(), history.batch] : []),
 				]),
 			)
 			.digest('hex');
@@ -286,6 +307,7 @@ export class OrganizationInventoryService {
 						actorMembershipId: membershipId,
 						actorUserId: userId,
 						requestHash,
+						...(history ? { occurredAt: history.occurredAt } : {}),
 					},
 					skipDuplicates: true,
 				});
@@ -328,15 +350,21 @@ export class OrganizationInventoryService {
 					expiresOn,
 					kind: input.kind,
 					quantity,
+					...(history ? { occurredAt: history.occurredAt } : {}),
 				});
 				if (expiresOn || input.kind === 'waste') {
 					changes.expiry = { before: null, after: expiresOn ?? 'Undated stock' };
+				}
+				if (history) {
+					changes.importBatch = { before: null, after: history.batch };
+					changes.importedAt = { before: null, after: new Date().toISOString() };
 				}
 				await this.audit.record(tx, context, {
 					action: auditAction[input.kind],
 					resourceId: id,
 					resourceName: product.name,
 					changes,
+					...(history ? { occurredAt: history.occurredAt } : {}),
 				});
 			},
 			{ ...budget, isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
